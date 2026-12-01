@@ -7,12 +7,15 @@ package com.metrolist.android.posterr
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Color as AndroidColor
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -23,17 +26,19 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -43,10 +48,13 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -64,6 +72,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
@@ -76,31 +85,28 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.request.allowHardware
 import coil3.toBitmap
+import com.metrolist.android.ui.vansyc.VansycAmbientBackdrop
 import com.metrolist.android.ui.vansyc.VansycColors
+import com.metrolist.android.ui.vansyc.VansycGlassCard
+import com.metrolist.android.ui.vansyc.VansycGlassLevel
+import com.metrolist.android.ui.vansyc.VansycGlassPillButton
+import com.metrolist.android.ui.vansyc.VansycGlassRole
+import com.metrolist.android.ui.vansyc.VansycLogoMark
+import com.metrolist.android.ui.vansyc.VansycSectionHeader
 import com.metrolist.android.ui.vansyc.rememberVansycStudioConfig
+import com.metrolist.android.ui.vansyc.vansycRoleGlass
 import com.metrolist.android.ui.vansyc.vansycSurfaceGlass
 import com.metrolist.shared.db.MusicDatabase
 import com.metrolist.shared.db.entities.Song
 import com.metrolist.shared.generated.resources.Res
-import com.metrolist.shared.generated.resources.posterr_brush_add
-import com.metrolist.shared.generated.resources.posterr_brush_remove
-import com.metrolist.shared.generated.resources.posterr_empty_hint
-import com.metrolist.shared.generated.resources.posterr_export
-import com.metrolist.shared.generated.resources.posterr_mode_cards
-import com.metrolist.shared.generated.resources.posterr_mode_mask
-import com.metrolist.shared.generated.resources.posterr_pick_photo
-import com.metrolist.shared.generated.resources.posterr_pick_tracks
 import com.metrolist.shared.generated.resources.posterr_saved_gallery
 import com.metrolist.shared.generated.resources.posterr_segmentation_failed
-import com.metrolist.shared.generated.resources.posterr_segmenting
-import com.metrolist.shared.generated.resources.posterr_share
-import com.metrolist.shared.generated.resources.posterr_title
-import com.metrolist.shared.ui.components.images.AsyncImage
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -109,15 +115,68 @@ import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import kotlin.math.roundToInt
 
-private enum class PosterrEditMode {
-    CARDS,
-    MASK,
-    CANVAS,
+private enum class PosterrEditMode(val label: String) {
+    CARDS("Cards"),
+    MASK("Depth Mask"),
+    CANVAS("Canvas"),
 }
+
+private data class PosterrTemplatePreset(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val aspectRatio: PosterrAspectRatio,
+    val cardStyle: PosterrCardStyle,
+)
+
+private val POSTERR_TEMPLATES =
+    listOf(
+        PosterrTemplatePreset(
+            id = "story_glass",
+            title = "9:16 Depth Story",
+            subtitle = "Liquid Glass cards behind subject",
+            aspectRatio = PosterrAspectRatio.STORY_9_16,
+            cardStyle = PosterrCardStyle.LIQUID_GLASS,
+        ),
+        PosterrTemplatePreset(
+            id = "editorial_4_5",
+            title = "4:5 Editorial",
+            subtitle = "Album poster framing & depth",
+            aspectRatio = PosterrAspectRatio.PORTRAIT_4_5,
+            cardStyle = PosterrCardStyle.ALBUM_ARTWORK,
+        ),
+        PosterrTemplatePreset(
+            id = "crystal_blue",
+            title = "Crystal Sapphire",
+            subtitle = "VANSYC Electric Blue glass cards",
+            aspectRatio = PosterrAspectRatio.STORY_9_16,
+            cardStyle = PosterrCardStyle.CRYSTAL_BLUE,
+        ),
+        PosterrTemplatePreset(
+            id = "square_pill",
+            title = "1:1 Now Playing",
+            subtitle = "Square frame + floating pill",
+            aspectRatio = PosterrAspectRatio.SQUARE_1_1,
+            cardStyle = PosterrCardStyle.COMPACT_NOW_PLAYING,
+        ),
+    )
+
+private val POSTERR_ACCENT_SWATCHES =
+    listOf(
+        Color(0xFF3B82F6) to AndroidColor.rgb(59, 130, 246),
+        Color(0xFF60A5FA) to AndroidColor.rgb(96, 165, 250),
+        Color(0xFFFFFFFF) to AndroidColor.WHITE,
+        Color(0xFFA78BFA) to AndroidColor.rgb(167, 139, 250),
+        Color(0xFFF43F5E) to AndroidColor.rgb(244, 63, 94),
+        Color(0xFFF59E0B) to AndroidColor.rgb(245, 158, 11),
+    )
 
 private const val MAX_MASK_HISTORY = 8
 private const val MAX_CARD_HISTORY = 20
 
+/**
+ * VANSYC Posterr 3.0 — Dedicated Landing Page + Real 3-Layer Depth Poster Studio.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VansycPosterrScreen(
@@ -155,60 +214,60 @@ fun VansycPosterrScreen(
     var segmentationNotice by remember { mutableStateOf<String?>(null) }
 
     var cards by remember { mutableStateOf<List<PosterrCardModel>>(emptyList()) }
+    var textOverlays by remember { mutableStateOf<List<PosterrTextOverlay>>(emptyList()) }
     var selectedCardIndex by remember { mutableIntStateOf(0) }
     var editMode by remember { mutableStateOf(PosterrEditMode.CARDS) }
+    var defaultCardStyle by remember { mutableStateOf(PosterrCardStyle.LIQUID_GLASS) }
 
-    // Mask tuning controls
     var brushAddsForeground by remember { mutableStateOf(true) }
     var brushSizePx by remember { mutableFloatStateOf(44f) }
     var edgeFeather by remember { mutableFloatStateOf(0.25f) }
     var maskThreshold by remember { mutableFloatStateOf(0.50f) }
 
     var tuning by remember { mutableStateOf(PosterrBackgroundTuning()) }
-    var showTrackPicker by remember { mutableStateOf(false) }
+    var showMusicPicker by remember { mutableStateOf(false) }
+    var showAddTextDialog by remember { mutableStateOf(false) }
+    var showTutorial by remember { mutableStateOf(false) }
     var previewBoxSize by remember { mutableStateOf(IntSize.Zero) }
-    var showTutorial by remember {
-        val prefs = context.applicationContext.getSharedPreferences("vansyc_posterr_prefs", Context.MODE_PRIVATE)
-        mutableStateOf(!prefs.getBoolean("posterr_tutorial_seen_v2", false))
-    }
 
-    fun dismissTutorial() {
-        showTutorial = false
-        context.applicationContext
-            .getSharedPreferences("vansyc_posterr_prefs", Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean("posterr_tutorial_seen_v2", true)
-            .apply()
+    // Real saved recent posters from PosterrProjectStore
+    var savedPosters by remember { mutableStateOf<List<SavedPosterrEntry>>(emptyList()) }
+    var recentReloadTick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(recentReloadTick) {
+        savedPosters = PosterrProjectStore.loadRecent(context)
     }
 
     val savedMessage = stringResource(Res.string.posterr_saved_gallery)
     val segFailedMessage = stringResource(Res.string.posterr_segmentation_failed)
 
+    BackHandler(enabled = originalPhoto != null) {
+        originalPhoto = null
+        foregroundCutout = null
+        alphaMask = null
+        compositePreview = null
+        rawConfidence = null
+    }
+
     fun pushMaskSnapshot() {
         val current = alphaMask ?: return
-        if (maskUndoStack.size >= MAX_MASK_HISTORY) {
-            maskUndoStack.removeAt(0)
-        }
+        if (maskUndoStack.size >= MAX_MASK_HISTORY) maskUndoStack.removeAt(0)
         maskUndoStack.add(engine.copyMask(current))
         maskRedoStack.clear()
     }
 
     fun pushCardSnapshot() {
-        if (cardUndoStack.size >= MAX_CARD_HISTORY) {
-            cardUndoStack.removeAt(0)
-        }
+        if (cardUndoStack.size >= MAX_CARD_HISTORY) cardUndoStack.removeAt(0)
         cardUndoStack.add(cards)
         cardRedoStack.clear()
     }
 
-    fun updateCardsWithHistory(newCards: List<PosterrCardModel>, recordHistory: Boolean = true) {
+    fun updateCardsWithHistory(
+        newCards: List<PosterrCardModel>,
+        recordHistory: Boolean = true,
+    ) {
         if (recordHistory) pushCardSnapshot()
         cards = newCards
-        if (cards.isNotEmpty()) {
-            selectedCardIndex = selectedCardIndex.coerceIn(0, cards.lastIndex)
-        } else {
-            selectedCardIndex = 0
-        }
+        selectedCardIndex = if (cards.isNotEmpty()) selectedCardIndex.coerceIn(0, cards.lastIndex) else 0
     }
 
     fun performUndo() {
@@ -245,50 +304,39 @@ fun VansycPosterrScreen(
         }
     }
 
-    // Pre-populate cards if seedSongIds were passed
+    // Seed initial card only when seedSongIds were explicitly provided (e.g., from Player)
     LaunchedEffect(librarySongs, seedSongIds) {
-        if (cards.isEmpty() && librarySongs.isNotEmpty()) {
-            val initial =
-                if (seedSongIds.isNotEmpty()) {
-                    librarySongs.filter { it.id in seedSongIds }.take(4)
-                } else {
-                    librarySongs.take(2)
-                }
-            if (initial.isNotEmpty()) {
-                cards = initial.mapIndexed { index, song -> buildCardFromSong(context, song, index) }
+        if (cards.isEmpty() && seedSongIds.isNotEmpty() && librarySongs.isNotEmpty()) {
+            val seeded = librarySongs.filter { it.id in seedSongIds }.take(3)
+            if (seeded.isNotEmpty()) {
+                cards = seeded.mapIndexed { idx, song -> buildCardFromSong(context, song, idx, defaultCardStyle) }
             }
         }
     }
 
-    // Re-render real 3-layer composite whenever photo, cutout, cards, or tuning changes
-    LaunchedEffect(originalPhoto, foregroundCutout, cards, tuning, maskRevision, editMode) {
+    // Re-render live 3-layer composite preview whenever layers change
+    LaunchedEffect(originalPhoto, foregroundCutout, cards, textOverlays, tuning, maskRevision) {
         val photo = originalPhoto ?: return@LaunchedEffect
-        val effectiveTuning =
-            if (editMode == PosterrEditMode.MASK) {
-                tuning
-            } else {
-                tuning.copy(showMaskOverlay = false)
-            }
-        val rendered =
+        compositePreview =
             withContext(Dispatchers.Default) {
-                val (pw, ph) =
+                val (prevW, prevH) =
                     PosterrCompositor.resolveOutputDimensions(
                         photoWidth = photo.width,
                         photoHeight = photo.height,
-                        aspectRatio = effectiveTuning.aspectRatio,
-                        maxEdge = 1080,
+                        aspectRatio = tuning.aspectRatio,
+                        maxEdge = 960,
                     )
                 PosterrCompositor.renderComposite(
                     originalPhoto = photo,
                     foregroundCutout = foregroundCutout,
                     cards = cards,
-                    tuning = effectiveTuning,
-                    outputWidth = pw,
-                    outputHeight = ph,
-                    alphaMaskForOverlay = alphaMask,
+                    tuning = tuning,
+                    outputWidth = prevW,
+                    outputHeight = prevH,
+                    alphaMaskForOverlay = if (editMode == PosterrEditMode.MASK) alphaMask else null,
+                    textOverlays = textOverlays,
                 )
             }
-        compositePreview = rendered
     }
 
     val photoPicker =
@@ -301,39 +349,45 @@ fun VansycPosterrScreen(
                 maskUndoStack.clear()
                 maskRedoStack.clear()
                 runCatching {
-                    val photo = engine.decodeOrientedBitmap(uri)
-                    originalPhoto = photo
-                    val seg =
+                    val decoded = engine.decodeOrientedBitmap(uri, maxDimension = 1800)
+                    originalPhoto = decoded
+                    val result =
                         engine.segmentForeground(
-                            original = photo,
+                            original = decoded,
                             threshold = maskThreshold,
                             edgeSoftness = edgeFeather,
-                        ) { p -> segmentProgress = p }
-                    rawConfidence = seg.confidenceValues
-                    val editableMask = engine.copyMask(seg.alphaMask)
-                    alphaMask = editableMask
+                            onProgress = { segmentProgress = it },
+                        )
+                    rawConfidence = result.confidenceValues
+                    alphaMask = result.alphaMask
                     foregroundCutout =
                         withContext(Dispatchers.Default) {
-                            engine.buildForegroundCutout(photo, editableMask)
+                            engine.buildForegroundCutout(decoded, result.alphaMask)
                         }
-                    if (!seg.subjectDetected) {
-                        segmentationNotice = "$segFailedMessage • Switch to Mask mode to paint subject manually."
-                    }
                     maskRevision++
-                }.onFailure {
-                    val photo = originalPhoto
-                    if (photo != null) {
-                        alphaMask = engine.clearMask(photo.width, photo.height)
-                        foregroundCutout = null
+                    if (!result.subjectDetected) {
+                        segmentationNotice = "No dominant subject detected — refine manually in Depth Mask mode."
                     }
-                    segmentationNotice = "$segFailedMessage • Manual mask brush is ready."
+                }.onFailure {
+                    segmentationNotice = segFailedMessage
+                    Toast.makeText(context, segFailedMessage, Toast.LENGTH_LONG).show()
                 }
                 isSegmenting = false
             }
         }
 
-    val canUndo = if (editMode == PosterrEditMode.MASK) maskUndoStack.isNotEmpty() else cardUndoStack.isNotEmpty()
-    val canRedo = if (editMode == PosterrEditMode.MASK) maskRedoStack.isNotEmpty() else cardRedoStack.isNotEmpty()
+    fun launchPhotoPicker() {
+        photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    }
+
+    fun applyTemplateAndPick(template: PosterrTemplatePreset) {
+        defaultCardStyle = template.cardStyle
+        tuning = tuning.copy(aspectRatio = template.aspectRatio)
+        if (cards.isNotEmpty()) {
+            cards = cards.map { it.copy(style = template.cardStyle) }
+        }
+        launchPhotoPicker()
+    }
 
     Scaffold(
         containerColor = VansycColors.ObsidianBlack,
@@ -342,868 +396,1030 @@ fun VansycPosterrScreen(
                 title = {
                     Column {
                         Text(
-                            text = stringResource(Res.string.posterr_title),
-                            color = VansycColors.PureWhite,
+                            text = "POSTERR 3.0",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = softAccent,
                             fontWeight = FontWeight.Bold,
-                            style = MaterialTheme.typography.titleMedium,
+                            letterSpacing = 1.6.sp,
                         )
                         Text(
-                            text = "3-Layer Depth Studio",
-                            color = softAccent,
-                            style = MaterialTheme.typography.labelSmall,
+                            text = if (originalPhoto == null) "Depth Music Studio" else "3-Layer Editor",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = VansycColors.PureWhite,
+                            fontWeight = FontWeight.Bold,
                         )
                     }
                 },
                 navigationIcon = {
-                    IconButton(onClick = onNavigateBack, modifier = Modifier.testTag("posterr_back_button")) {
+                    IconButton(
+                        onClick = {
+                            if (originalPhoto != null) {
+                                originalPhoto = null
+                                foregroundCutout = null
+                                alphaMask = null
+                                compositePreview = null
+                            } else {
+                                onNavigateBack()
+                            }
+                        },
+                        modifier = Modifier.testTag("posterr_back_button"),
+                    ) {
                         Icon(
-                            MetrolistIcons.AutoMirrored.Filled.ArrowBack,
+                            imageVector = MetrolistIcons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Back",
                             tint = VansycColors.PureWhite,
                         )
                     }
                 },
                 actions = {
+                    if (originalPhoto != null) {
+                        val canUndo = if (editMode == PosterrEditMode.MASK) maskUndoStack.isNotEmpty() else cardUndoStack.isNotEmpty()
+                        val canRedo = if (editMode == PosterrEditMode.MASK) maskRedoStack.isNotEmpty() else cardRedoStack.isNotEmpty()
+                        TextButton(enabled = canUndo, onClick = { performUndo() }) {
+                            Text("Undo", color = if (canUndo) softAccent else VansycColors.SilverMist.copy(alpha = 0.35f))
+                        }
+                        TextButton(enabled = canRedo, onClick = { performRedo() }) {
+                            Text("Redo", color = if (canRedo) softAccent else VansycColors.SilverMist.copy(alpha = 0.35f))
+                        }
+                    }
                     IconButton(
                         onClick = { showTutorial = true },
-                        modifier = Modifier.testTag("posterr_tutorial_button"),
+                        modifier = Modifier.testTag("posterr_help_button"),
                     ) {
                         Icon(
-                            MetrolistIcons.Outlined.Info,
-                            contentDescription = "Posterr Guide",
+                            imageVector = MetrolistIcons.Outlined.Info,
+                            contentDescription = "How Posterr works",
                             tint = softAccent,
                         )
-                    }
-                    if (originalPhoto != null) {
-                        IconButton(
-                            onClick = ::performUndo,
-                            enabled = canUndo,
-                            modifier = Modifier.testTag("posterr_undo_button"),
-                        ) {
-                            Icon(
-                                MetrolistIcons.Outlined.Refresh,
-                                contentDescription = "Undo",
-                                tint = if (canUndo) VansycColors.PureWhite else VansycColors.MutedSilver.copy(alpha = 0.4f),
-                            )
-                        }
-                        IconButton(
-                            onClick = ::performRedo,
-                            enabled = canRedo,
-                            modifier = Modifier.testTag("posterr_redo_button"),
-                        ) {
-                            Icon(
-                                MetrolistIcons.Outlined.FastForward,
-                                contentDescription = "Redo",
-                                tint = if (canRedo) VansycColors.PureWhite else VansycColors.MutedSilver.copy(alpha = 0.4f),
-                            )
-                        }
-                        IconButton(
-                            enabled = !isExporting,
-                            onClick = {
-                                val photo = originalPhoto ?: return@IconButton
-                                scope.launch {
-                                    isExporting = true
-                                    runCatching {
-                                        val exportTuning = tuning.copy(showMaskOverlay = false)
-                                        val hiRes =
-                                            withContext(Dispatchers.Default) {
-                                                PosterrCompositor.renderComposite(
-                                                    originalPhoto = photo,
-                                                    foregroundCutout = foregroundCutout,
-                                                    cards = cards,
-                                                    tuning = exportTuning,
-                                                )
-                                            }
-                                        PosterrCompositor.sharePoster(context, hiRes)
-                                    }
-                                    isExporting = false
-                                }
-                            },
-                            modifier = Modifier.testTag("posterr_share_button"),
-                        ) {
-                            Icon(
-                                MetrolistIcons.Outlined.Share,
-                                contentDescription = stringResource(Res.string.posterr_share),
-                                tint = VansycColors.PureWhite,
-                            )
-                        }
-                        IconButton(
-                            enabled = !isExporting,
-                            onClick = {
-                                val photo = originalPhoto ?: return@IconButton
-                                scope.launch {
-                                    isExporting = true
-                                    val uri =
-                                        runCatching {
-                                            val exportTuning = tuning.copy(showMaskOverlay = false)
-                                            val hiRes =
-                                                withContext(Dispatchers.Default) {
-                                                    PosterrCompositor.renderComposite(
-                                                        originalPhoto = photo,
-                                                        foregroundCutout = foregroundCutout,
-                                                        cards = cards,
-                                                        tuning = exportTuning,
-                                                    )
-                                                }
-                                            PosterrCompositor.saveToGallery(context, hiRes)
-                                        }.getOrNull()
-                                    isExporting = false
-                                    if (uri != null) {
-                                        Toast.makeText(context, savedMessage, Toast.LENGTH_SHORT).show()
-                                    }
-                                }
-                            },
-                            modifier = Modifier.testTag("posterr_export_button"),
-                        ) {
-                            Icon(
-                                MetrolistIcons.Filled.Check,
-                                contentDescription = stringResource(Res.string.posterr_export),
-                                tint = softAccent,
-                            )
-                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
             )
         },
-    ) { padding ->
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) { innerPadding ->
+        VansycAmbientBackdrop(
+            modifier = Modifier.fillMaxSize().padding(innerPadding),
+            accent = accent,
         ) {
-            if (isSegmenting || isExporting) {
+            val activePhoto = originalPhoto
+            if (activePhoto == null) {
+                // =========================================================
+                // DEDICATED POSTERR 3.0 LANDING SCREEN
+                // =========================================================
+                PosterrLandingScreen(
+                    accent = accent,
+                    softAccent = softAccent,
+                    savedPosters = savedPosters,
+                    onCreateNew = { launchPhotoPicker() },
+                    onPickTemplate = { applyTemplateAndPick(it) },
+                    onOpenTutorial = { showTutorial = true },
+                    onShareSaved = { entry ->
+                        scope.launch {
+                            val bmp = PosterrProjectStore.decodeThumbnail(entry.file, maxEdge = 2048)
+                            if (bmp != null) PosterrCompositor.sharePoster(context, bmp)
+                        }
+                    },
+                    onDeleteSaved = { entry ->
+                        scope.launch {
+                            PosterrProjectStore.delete(entry.file)
+                            recentReloadTick++
+                        }
+                    },
+                )
+            } else {
+                // =========================================================
+                // POSTERR 3.0 FULL 3-LAYER EDITOR
+                // =========================================================
                 Column(
                     modifier =
                         Modifier
-                            .fillMaxWidth()
-                            .vansycSurfaceGlass(shape = RoundedCornerShape(18.dp), accentGlow = true)
-                            .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                            .fillMaxSize()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Text(
-                        text = if (isExporting) "Rendering High-Resolution PNG..." else stringResource(Res.string.posterr_segmenting),
-                        color = VansycColors.PureWhite,
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                    if (isExporting) {
+                    if (isSegmenting) {
                         LinearProgressIndicator(
-                            modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
+                            progress = { segmentProgress.coerceIn(0.05f, 1f) },
                             color = accent,
-                            trackColor = VansycColors.PureWhite.copy(alpha = 0.14f),
-                        )
-                    } else {
-                        LinearProgressIndicator(
-                            progress = { segmentProgress },
-                            modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
-                            color = accent,
-                            trackColor = VansycColors.PureWhite.copy(alpha = 0.14f),
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)),
                         )
                     }
-                }
-            }
-
-            segmentationNotice?.let { notice ->
-                Text(
-                    text = notice,
-                    color = softAccent,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .vansycSurfaceGlass(shape = RoundedCornerShape(14.dp))
-                            .padding(12.dp),
-                )
-            }
-
-            // Main Interactive 3-Layer Canvas Area
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .vansycSurfaceGlass(shape = RoundedCornerShape(26.dp)),
-                contentAlignment = Alignment.Center,
-            ) {
-                val preview = compositePreview
-                if (preview == null) {
-                    Column(
-                        modifier = Modifier.padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        Icon(
-                            imageVector = MetrolistIcons.Outlined.Image,
-                            contentDescription = "Select Photo",
-                            tint = softAccent,
-                            modifier = Modifier.size(52.dp),
-                        )
+                    segmentationNotice?.let { notice ->
                         Text(
-                            text = stringResource(Res.string.posterr_empty_hint),
-                            color = VansycColors.SilverMist,
-                            textAlign = TextAlign.Center,
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        Button(
-                            onClick = {
-                                photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = accent),
-                            modifier = Modifier.testTag("posterr_pick_photo_primary"),
-                        ) {
-                            Text(stringResource(Res.string.posterr_pick_photo), color = VansycColors.PureWhite)
-                        }
-                    }
-                } else {
-                    val aspect = (preview.width.toFloat() / preview.height.coerceAtLeast(1)).coerceIn(0.45f, 1.8f)
-                    Image(
-                        bitmap = preview.asImageBitmap(),
-                        contentDescription = "Posterr 3-Layer Preview",
-                        contentScale = ContentScale.Fit,
-                        modifier =
-                            Modifier
-                                .aspectRatio(aspect)
-                                .clip(RoundedCornerShape(20.dp))
-                                .onSizeChanged { previewBoxSize = it }
-                                .pointerInput(editMode, selectedCardIndex, cards.size, brushAddsForeground, brushSizePx, edgeFeather, tuning.aspectRatio) {
-                                    if (editMode == PosterrEditMode.CARDS) {
-                                        detectTransformGestures { _, pan, zoom, rotation ->
-                                            if (cards.isEmpty() || previewBoxSize.width == 0 || previewBoxSize.height == 0) {
-                                                return@detectTransformGestures
-                                            }
-                                            val idx = selectedCardIndex.coerceIn(0, cards.lastIndex)
-                                            val target = cards[idx]
-                                            val updated =
-                                                target.copy(
-                                                    normalizedX = (target.normalizedX + pan.x / previewBoxSize.width).coerceIn(0.05f, 0.95f),
-                                                    normalizedY = (target.normalizedY + pan.y / previewBoxSize.height).coerceIn(0.05f, 0.95f),
-                                                    scale = (target.scale * zoom).coerceIn(0.45f, 1.95f),
-                                                    rotationZDeg = (target.rotationZDeg + rotation).coerceIn(-45f, 45f),
-                                                )
-                                            cards = cards.toMutableList().apply { this[idx] = updated }
-                                        }
-                                    } else if (editMode == PosterrEditMode.MASK) {
-                                        detectDragGestures(
-                                            onDragStart = { pushMaskSnapshot() },
-                                        ) { change, _ ->
-                                            change.consume()
-                                            val mask = alphaMask ?: return@detectDragGestures
-                                            val photo = originalPhoto ?: return@detectDragGestures
-                                            if (previewBoxSize.width == 0 || previewBoxSize.height == 0) return@detectDragGestures
-                                            val crop =
-                                                PosterrCompositor.computeCenterCropRect(
-                                                    mask.width,
-                                                    mask.height,
-                                                    previewBoxSize.width,
-                                                    previewBoxSize.height,
-                                                )
-                                            val mx = crop.left + (change.position.x / previewBoxSize.width) * crop.width()
-                                            val my = crop.top + (change.position.y / previewBoxSize.height) * crop.height()
-                                            engine.applyBrushStroke(
-                                                mask = mask,
-                                                xPx = mx,
-                                                yPx = my,
-                                                radiusPx = brushSizePx * (crop.width().toFloat() / previewBoxSize.width.coerceAtLeast(1)),
-                                                addForeground = brushAddsForeground,
-                                                feather = edgeFeather,
-                                            )
-                                            foregroundCutout = engine.buildForegroundCutout(photo, mask)
-                                            maskRevision++
-                                        }
-                                    } else if (editMode == PosterrEditMode.CANVAS) {
-                                        detectTransformGestures { _, pan, zoom, _ ->
-                                            if (previewBoxSize.width == 0 || previewBoxSize.height == 0) {
-                                                return@detectTransformGestures
-                                            }
-                                            tuning =
-                                                tuning.copy(
-                                                    bgScale = (tuning.bgScale * zoom).coerceIn(1f, 2.2f),
-                                                    bgOffsetX = (tuning.bgOffsetX + pan.x / previewBoxSize.width).coerceIn(-0.45f, 0.45f),
-                                                    bgOffsetY = (tuning.bgOffsetY + pan.y / previewBoxSize.height).coerceIn(-0.45f, 0.45f),
-                                                )
-                                        }
-                                    }
-                                },
-                    )
-
-                    // Live 3-Layer Depth Architecture Badge
-                    Row(
-                        modifier =
-                            Modifier
-                                .align(Alignment.TopStart)
-                                .padding(10.dp)
-                                .vansycSurfaceGlass(shape = CircleShape)
-                                .padding(horizontal = 10.dp, vertical = 5.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        val depthActive = foregroundCutout != null
-                        Text(
-                            text = if (depthActive) "L3 Subject • L2 Cards (${cards.size}) • L1 Photo" else "L2 Cards (${cards.size}) • L1 Photo",
-                            color = if (depthActive) softAccent else VansycColors.SilverMist,
+                            text = notice,
                             style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                }
-            }
-
-            // Bottom Liquid Glass Studio Dock
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .vansycSurfaceGlass(shape = RoundedCornerShape(24.dp), elevated = true)
-                        .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    FilterChip(
-                        selected = false,
-                        onClick = {
-                            photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                        },
-                        label = { Text(stringResource(Res.string.posterr_pick_photo)) },
-                        modifier = Modifier.testTag("posterr_chip_photo"),
-                    )
-                    FilterChip(
-                        selected = false,
-                        onClick = { showTrackPicker = true },
-                        label = { Text("${stringResource(Res.string.posterr_pick_tracks)} (${cards.size})") },
-                        modifier = Modifier.testTag("posterr_chip_tracks"),
-                    )
-                    FilterChip(
-                        selected = editMode == PosterrEditMode.CARDS,
-                        onClick = { editMode = PosterrEditMode.CARDS },
-                        label = { Text(stringResource(Res.string.posterr_mode_cards)) },
-                        modifier = Modifier.testTag("posterr_mode_cards"),
-                    )
-                    FilterChip(
-                        selected = editMode == PosterrEditMode.MASK,
-                        onClick = { editMode = PosterrEditMode.MASK },
-                        label = { Text(stringResource(Res.string.posterr_mode_mask)) },
-                        modifier = Modifier.testTag("posterr_mode_mask"),
-                    )
-                    FilterChip(
-                        selected = editMode == PosterrEditMode.CANVAS,
-                        onClick = { editMode = PosterrEditMode.CANVAS },
-                        label = { Text("Canvas") },
-                        modifier = Modifier.testTag("posterr_mode_canvas"),
-                    )
-                }
-
-                when (editMode) {
-                    PosterrEditMode.CARDS -> {
-                        if (cards.isNotEmpty()) {
-                            val idx = selectedCardIndex.coerceIn(0, cards.lastIndex)
-                            val activeCard = cards[idx]
-
-                            // Card switcher + layer ordering + remove
-                            Row(
-                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                cards.forEachIndexed { index, c ->
-                                    FilterChip(
-                                        selected = index == idx,
-                                        onClick = { selectedCardIndex = index },
-                                        label = { Text(c.title.take(14), maxLines = 1) },
-                                    )
-                                }
-                                if (cards.size > 1 && idx < cards.lastIndex) {
-                                    FilterChip(
-                                        selected = false,
-                                        onClick = {
-                                            val reordered = cards.toMutableList()
-                                            val item = reordered.removeAt(idx)
-                                            reordered.add(idx + 1, item)
-                                            updateCardsWithHistory(reordered)
-                                            selectedCardIndex = idx + 1
-                                        },
-                                        label = { Text("Front") },
-                                    )
-                                }
-                                FilterChip(
-                                    selected = activeCard.blueAccent,
-                                    onClick = {
-                                        val updated = cards.toMutableList().apply { this[idx] = activeCard.copy(blueAccent = !activeCard.blueAccent) }
-                                        updateCardsWithHistory(updated)
-                                    },
-                                    label = { Text("Blue Accent") },
-                                )
-                                FilterChip(
-                                    selected = false,
-                                    onClick = {
-                                        val updated = cards.toMutableList().apply { removeAt(idx) }
-                                        updateCardsWithHistory(updated)
-                                    },
-                                    label = { Text("Remove") },
-                                )
-                            }
-
-                            // Card Style Picker
-                            Row(
-                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                PosterrCardStyle.entries.forEach { style ->
-                                    FilterChip(
-                                        selected = activeCard.style == style,
-                                        onClick = {
-                                            val updated = cards.toMutableList().apply { this[idx] = activeCard.copy(style = style) }
-                                            updateCardsWithHistory(updated)
-                                        },
-                                        label = { Text(style.label) },
-                                    )
-                                }
-                            }
-
-                            // Card Accent Color Swatches
-                            Row(
-                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text("Accent", color = VansycColors.SilverMist, style = MaterialTheme.typography.labelSmall)
-                                val swatches =
-                                    listOf(
-                                        0xFF3B82F6.toInt() to "Blue",
-                                        0xFF38BDF8.toInt() to "Cyan",
-                                        0xFFFFFFFF.toInt() to "White",
-                                        0xFFF43F5E.toInt() to "Rose",
-                                        0xFFF59E0B.toInt() to "Amber",
-                                        0xFF10B981.toInt() to "Emerald",
-                                    )
-                                swatches.forEach { (argb, label) ->
-                                    val isChosen = activeCard.customAccentArgb == argb || (activeCard.customAccentArgb == null && argb == 0xFF3B82F6.toInt() && activeCard.blueAccent)
-                                    Box(
-                                        modifier =
-                                            Modifier
-                                                .size(28.dp)
-                                                .clip(CircleShape)
-                                                .background(Color(argb))
-                                                .clickable {
-                                                    val updated =
-                                                        cards.toMutableList().apply {
-                                                            this[idx] = activeCard.copy(blueAccent = true, customAccentArgb = argb)
-                                                        }
-                                                    updateCardsWithHistory(updated)
-                                                },
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        if (isChosen) {
-                                            Icon(
-                                                imageVector = MetrolistIcons.Filled.Check,
-                                                contentDescription = label,
-                                                tint = VansycColors.ObsidianBlack,
-                                                modifier = Modifier.size(16.dp),
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Precision Transform Sliders
-                            CompactSliderRow(
-                                label = "3D Tilt",
-                                value = activeCard.perspectiveYDeg,
-                                range = -24f..24f,
-                                accent = accent,
-                                softAccent = softAccent,
-                                onValueChange = { v ->
-                                    cards = cards.toMutableList().apply { this[idx] = activeCard.copy(perspectiveYDeg = v) }
-                                },
-                            )
-                            CompactSliderRow(
-                                label = "Text Size",
-                                value = activeCard.fontScale,
-                                range = 0.80f..1.30f,
-                                accent = accent,
-                                softAccent = softAccent,
-                                onValueChange = { v ->
-                                    cards = cards.toMutableList().apply { this[idx] = activeCard.copy(fontScale = v) }
-                                },
-                            )
-                            CompactSliderRow(
-                                label = "Opacity",
-                                value = activeCard.opacity,
-                                range = 0.35f..1.0f,
-                                accent = accent,
-                                softAccent = softAccent,
-                                onValueChange = { v ->
-                                    cards = cards.toMutableList().apply { this[idx] = activeCard.copy(opacity = v) }
-                                },
-                            )
-                            CompactSliderRow(
-                                label = "Shadow",
-                                value = activeCard.shadowRadius,
-                                range = 0f..48f,
-                                accent = accent,
-                                softAccent = softAccent,
-                                onValueChange = { v ->
-                                    cards = cards.toMutableList().apply { this[idx] = activeCard.copy(shadowRadius = v) }
-                                },
-                            )
-                        }
-                    }
-
-                    PosterrEditMode.MASK -> {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            FilterChip(
-                                selected = brushAddsForeground,
-                                onClick = { brushAddsForeground = true },
-                                label = { Text(stringResource(Res.string.posterr_brush_add)) },
-                            )
-                            FilterChip(
-                                selected = !brushAddsForeground,
-                                onClick = { brushAddsForeground = false },
-                                label = { Text(stringResource(Res.string.posterr_brush_remove)) },
-                            )
-                            FilterChip(
-                                selected = tuning.showMaskOverlay,
-                                onClick = { tuning = tuning.copy(showMaskOverlay = !tuning.showMaskOverlay) },
-                                label = { Text("Inspect Mask") },
-                            )
-                            FilterChip(
-                                selected = false,
-                                onClick = {
-                                    val mask = alphaMask ?: return@FilterChip
-                                    val photo = originalPhoto ?: return@FilterChip
-                                    pushMaskSnapshot()
-                                    scope.launch {
-                                        val inverted = withContext(Dispatchers.Default) { engine.invertMask(mask) }
-                                        alphaMask = inverted
-                                        foregroundCutout = withContext(Dispatchers.Default) { engine.buildForegroundCutout(photo, inverted) }
-                                        maskRevision++
-                                    }
-                                },
-                                label = { Text("Invert") },
-                            )
-                            if (rawConfidence != null) {
-                                FilterChip(
-                                    selected = false,
-                                    onClick = {
-                                        val conf = rawConfidence ?: return@FilterChip
-                                        val photo = originalPhoto ?: return@FilterChip
-                                        pushMaskSnapshot()
-                                        scope.launch {
-                                            val rebuilt =
-                                                engine.refineMaskFromConfidence(
-                                                    width = photo.width,
-                                                    height = photo.height,
-                                                    confidence = conf,
-                                                    threshold = maskThreshold,
-                                                    edgeSoftness = edgeFeather,
-                                                )
-                                            alphaMask = rebuilt
-                                            foregroundCutout = withContext(Dispatchers.Default) { engine.buildForegroundCutout(photo, rebuilt) }
-                                            maskRevision++
-                                        }
-                                    },
-                                    label = { Text("Reset Auto") },
-                                )
-                            }
-                            FilterChip(
-                                selected = false,
-                                onClick = {
-                                    val photo = originalPhoto ?: return@FilterChip
-                                    pushMaskSnapshot()
-                                    alphaMask = engine.clearMask(photo.width, photo.height)
-                                    foregroundCutout = null
-                                    maskRevision++
-                                },
-                                label = { Text("Clear") },
-                            )
-                        }
-                        CompactSliderRow(
-                            label = "Brush",
-                            value = brushSizePx,
-                            range = 14f..110f,
-                            accent = accent,
-                            softAccent = softAccent,
-                            onValueChange = { brushSizePx = it },
-                        )
-                        CompactSliderRow(
-                            label = "Feather",
-                            value = edgeFeather,
-                            range = 0.05f..0.45f,
-                            accent = accent,
-                            softAccent = softAccent,
-                            onValueChange = { newFeather ->
-                                edgeFeather = newFeather
-                                val conf = rawConfidence
-                                val photo = originalPhoto
-                                if (conf != null && photo != null) {
-                                    scope.launch {
-                                        val rebuilt =
-                                            engine.refineMaskFromConfidence(
-                                                width = photo.width,
-                                                height = photo.height,
-                                                confidence = conf,
-                                                threshold = maskThreshold,
-                                                edgeSoftness = newFeather,
-                                            )
-                                        alphaMask = rebuilt
-                                        foregroundCutout = withContext(Dispatchers.Default) { engine.buildForegroundCutout(photo, rebuilt) }
-                                        maskRevision++
-                                    }
-                                }
-                            },
+                            color = softAccent,
+                            modifier = Modifier.padding(horizontal = 4.dp),
                         )
                     }
 
-                    PosterrEditMode.CANVAS -> {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            PosterrAspectRatio.entries.forEach { ratio ->
-                                FilterChip(
-                                    selected = tuning.aspectRatio == ratio,
-                                    onClick = { tuning = tuning.copy(aspectRatio = ratio) },
-                                    label = { Text(ratio.label) },
-                                )
-                            }
-                            FilterChip(
-                                selected = tuning.showWatermark,
-                                onClick = { tuning = tuning.copy(showWatermark = !tuning.showWatermark) },
-                                label = { Text("VANSYC Mark") },
-                            )
-                            FilterChip(
-                                selected = false,
-                                onClick = { tuning = tuning.copy(bgScale = 1f, bgOffsetX = 0f, bgOffsetY = 0f) },
-                                label = { Text("Reset Frame") },
-                            )
-                        }
-                        CompactSliderRow(
-                            label = "Zoom",
-                            value = tuning.bgScale,
-                            range = 1.0f..2.2f,
-                            accent = accent,
-                            softAccent = softAccent,
-                            onValueChange = { tuning = tuning.copy(bgScale = it) },
-                        )
-                        CompactSliderRow(
-                            label = "Dim",
-                            value = tuning.dimAlpha,
-                            range = 0f..0.60f,
-                            accent = accent,
-                            softAccent = softAccent,
-                            onValueChange = { tuning = tuning.copy(dimAlpha = it) },
-                        )
-                        CompactSliderRow(
-                            label = "Vignette",
-                            value = tuning.vignetteStrength,
-                            range = 0f..0.85f,
-                            accent = accent,
-                            softAccent = softAccent,
-                            onValueChange = { tuning = tuning.copy(vignetteStrength = it) },
-                        )
-                    }
-                }
-            }
-            Spacer(Modifier.height(4.dp))
-        }
-    }
-
-    if (showTrackPicker) {
-        ModalBottomSheet(
-            onDismissRequest = { showTrackPicker = false },
-            containerColor = VansycColors.DeepGraphite,
-        ) {
-            LazyColumn(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                items(librarySongs, key = { it.id }) { song ->
-                    val alreadyAdded = cards.any { it.id == song.id }
-                    Row(
+                    // Primary Interactive 3-Layer Canvas
+                    val previewAspect =
+                        tuning.aspectRatio.ratio
+                            ?: (activePhoto.width.toFloat() / activePhoto.height.coerceAtLeast(1).toFloat()).coerceIn(0.56f, 1.5f)
+                    Box(
                         modifier =
                             Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(if (alreadyAdded) accent.copy(alpha = 0.18f) else Color.Transparent)
-                                .clickable {
-                                    if (alreadyAdded) {
-                                        updateCardsWithHistory(cards.filterNot { it.id == song.id })
-                                    } else if (cards.size < 5) {
-                                        scope.launch {
-                                            val newCard = buildCardFromSong(context, song, cards.size)
-                                            updateCardsWithHistory(cards + newCard)
-                                            selectedCardIndex = cards.lastIndex
-                                        }
-                                    }
-                                }.padding(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                .weight(1f)
+                                .fillMaxWidth(),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        AsyncImage(
-                            url = song.thumbnailUrl,
-                            contentDescription = song.title,
-                            modifier = Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)),
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(song.title, color = VansycColors.PureWhite, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Box(
+                            modifier =
+                                Modifier
+                                    .aspectRatio(previewAspect)
+                                    .clip(RoundedCornerShape(24.dp))
+                                    .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(24.dp))
+                                    .background(VansycColors.DeepGraphite)
+                                    .onSizeChanged { previewBoxSize = it }
+                                    .pointerInput(editMode, selectedCardIndex, cards.size, previewBoxSize) {
+                                        if (editMode == PosterrEditMode.CARDS && cards.isNotEmpty()) {
+                                            detectTransformGestures { _, pan, zoom, rotation ->
+                                                val w = previewBoxSize.width.coerceAtLeast(1).toFloat()
+                                                val h = previewBoxSize.height.coerceAtLeast(1).toFloat()
+                                                val idx = selectedCardIndex.coerceIn(0, cards.lastIndex)
+                                                val current = cards[idx]
+                                                val updated =
+                                                    current.copy(
+                                                        normalizedX = (current.normalizedX + pan.x / w).coerceIn(0.06f, 0.94f),
+                                                        normalizedY = (current.normalizedY + pan.y / h).coerceIn(0.06f, 0.94f),
+                                                        scale = (current.scale * zoom).coerceIn(0.45f, 2.2f),
+                                                        rotationZDeg = (current.rotationZDeg + rotation).coerceIn(-60f, 60f),
+                                                    )
+                                                cards = cards.toMutableList().also { it[idx] = updated }
+                                            }
+                                        }
+                                    }.pointerInput(editMode, brushAddsForeground, brushSizePx, edgeFeather, previewBoxSize, tuning.aspectRatio) {
+                                        if (editMode == PosterrEditMode.MASK) {
+                                            detectDragGestures(
+                                                onDragStart = { pushMaskSnapshot() },
+                                                onDrag = { change, _ ->
+                                                    val photo = originalPhoto ?: return@detectDragGestures
+                                                    val mask = alphaMask ?: return@detectDragGestures
+                                                    val bw = previewBoxSize.width.coerceAtLeast(1).toFloat()
+                                                    val bh = previewBoxSize.height.coerceAtLeast(1).toFloat()
+                                                    val (outW, outH) =
+                                                        PosterrCompositor.resolveOutputDimensions(
+                                                            photo.width,
+                                                            photo.height,
+                                                            tuning.aspectRatio,
+                                                        )
+                                                    val crop = PosterrCompositor.computeCenterCropRect(mask.width, mask.height, outW, outH)
+                                                    val mx = crop.left + (change.position.x / bw).coerceIn(0f, 1f) * crop.width()
+                                                    val my = crop.top + (change.position.y / bh).coerceIn(0f, 1f) * crop.height()
+                                                    val scaledBrush = brushSizePx * (crop.width().toFloat() / bw)
+                                                    engine.applyBrushStroke(
+                                                        mask = mask,
+                                                        xPx = mx,
+                                                        yPx = my,
+                                                        radiusPx = scaledBrush,
+                                                        addForeground = brushAddsForeground,
+                                                        feather = edgeFeather,
+                                                    )
+                                                    foregroundCutout = engine.buildForegroundCutout(photo, mask)
+                                                    maskRevision++
+                                                },
+                                            )
+                                        }
+                                    }.testTag("posterr_live_canvas"),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            compositePreview?.let { bmp ->
+                                Image(
+                                    bitmap = bmp.asImageBitmap(),
+                                    contentDescription = "Posterr 3-layer composite preview",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+
+                            // Helpful prompt badge if no music card added yet
+                            if (cards.isEmpty()) {
+                                Box(
+                                    modifier =
+                                        Modifier
+                                            .align(Alignment.BottomCenter)
+                                            .padding(14.dp)
+                                            .vansycRoleGlass(VansycGlassRole.DOCK, CircleShape)
+                                            .clip(CircleShape)
+                                            .clickable { showMusicPicker = true }
+                                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                                ) {
+                                    Text(
+                                        text = "Tap + ADD MUSIC to float a track behind your subject",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = VansycColors.PureWhite,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // PROMINENT PRIMARY ACTION BAR (+ ADD MUSIC, + TEXT, SAVE, SHARE)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Button(
+                            onClick = { showMusicPicker = true },
+                            colors = ButtonDefaults.buttonColors(containerColor = accent),
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.weight(1.35f).defaultMinSize(minHeight = 46.dp).testTag("posterr_add_music_cta"),
+                        ) {
+                            Icon(
+                                imageVector = MetrolistIcons.Default.Add,
+                                contentDescription = null,
+                                tint = VansycColors.PureWhite,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
                             Text(
-                                text = song.artists.joinToString(", ") { it.name }.ifBlank { "VANSYC" },
-                                color = VansycColors.SilverMist,
-                                style = MaterialTheme.typography.bodySmall,
+                                text = "ADD MUSIC",
+                                color = VansycColors.PureWhite,
+                                fontWeight = FontWeight.Bold,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        Icon(
-                            imageVector = if (alreadyAdded) MetrolistIcons.Filled.Check else MetrolistIcons.Default.Add,
-                            contentDescription = null,
-                            tint = if (alreadyAdded) softAccent else VansycColors.SilverMist,
-                        )
+
+                        OutlinedButton(
+                            onClick = { showAddTextDialog = true },
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.defaultMinSize(minHeight = 46.dp).testTag("posterr_add_text_cta"),
+                        ) {
+                            Text("+ Text", color = softAccent, fontWeight = FontWeight.SemiBold)
+                        }
+
+                        Button(
+                            enabled = !isExporting,
+                            onClick = {
+                                scope.launch {
+                                    isExporting = true
+                                    runCatching {
+                                        val finalBmp =
+                                            withContext(Dispatchers.Default) {
+                                                PosterrCompositor.renderComposite(
+                                                    originalPhoto = activePhoto,
+                                                    foregroundCutout = foregroundCutout,
+                                                    cards = cards,
+                                                    tuning = tuning.copy(showMaskOverlay = false),
+                                                    textOverlays = textOverlays,
+                                                )
+                                            }
+                                        PosterrCompositor.saveToGallery(context, finalBmp)
+                                        val label = cards.firstOrNull()?.title ?: "Depth Poster"
+                                        PosterrProjectStore.archivePoster(context, finalBmp, label)
+                                        recentReloadTick++
+                                        Toast.makeText(context, savedMessage, Toast.LENGTH_SHORT).show()
+                                    }
+                                    isExporting = false
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = VansycColors.DeepGraphite),
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.defaultMinSize(minHeight = 46.dp).testTag("posterr_export_save"),
+                        ) {
+                            Text(if (isExporting) "..." else "Save", color = VansycColors.PureWhite, fontWeight = FontWeight.SemiBold)
+                        }
+
+                        IconButton(
+                            enabled = !isExporting,
+                            onClick = {
+                                scope.launch {
+                                    isExporting = true
+                                    runCatching {
+                                        val finalBmp =
+                                            withContext(Dispatchers.Default) {
+                                                PosterrCompositor.renderComposite(
+                                                    originalPhoto = activePhoto,
+                                                    foregroundCutout = foregroundCutout,
+                                                    cards = cards,
+                                                    tuning = tuning.copy(showMaskOverlay = false),
+                                                    textOverlays = textOverlays,
+                                                )
+                                            }
+                                        PosterrCompositor.sharePoster(context, finalBmp)
+                                    }
+                                    isExporting = false
+                                }
+                            },
+                            modifier =
+                                Modifier
+                                    .size(46.dp)
+                                    .vansycRoleGlass(VansycGlassRole.CRYSTAL_CONTROL, RoundedCornerShape(16.dp))
+                                    .testTag("posterr_export_share"),
+                        ) {
+                            Icon(
+                                imageVector = MetrolistIcons.Outlined.Share,
+                                contentDescription = "Share poster",
+                                tint = softAccent,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+
+                    // Mode Tabs + Contextual Liquid Glass Inspector Panel
+                    VansycGlassCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        level = VansycGlassLevel.FLOATING,
+                        contentPadding = 12.dp,
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                PosterrEditMode.entries.forEach { mode ->
+                                    FilterChip(
+                                        selected = editMode == mode,
+                                        onClick = {
+                                            editMode = mode
+                                            tuning = tuning.copy(showMaskOverlay = mode == PosterrEditMode.MASK)
+                                        },
+                                        label = { Text(mode.label) },
+                                        modifier = Modifier.testTag("posterr_mode_${mode.name.lowercase()}"),
+                                    )
+                                }
+                                Spacer(Modifier.weight(1f))
+                                TextButton(onClick = { launchPhotoPicker() }) {
+                                    Text("Swap Photo", color = softAccent, style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+
+                            when (editMode) {
+                                PosterrEditMode.CARDS -> {
+                                    if (cards.isEmpty()) {
+                                        Text(
+                                            text = "No music cards yet. Tap ADD MUSIC above to pick songs from your Search, Recent, Favorites, Playlists, Albums, or Artists.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = VansycColors.SilverMist,
+                                        )
+                                    } else {
+                                        val activeIdx = selectedCardIndex.coerceIn(0, cards.lastIndex)
+                                        val activeCard = cards[activeIdx]
+
+                                        // Card Selector + Layer Order + Delete
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            cards.forEachIndexed { idx, card ->
+                                                FilterChip(
+                                                    selected = idx == activeIdx,
+                                                    onClick = { selectedCardIndex = idx },
+                                                    label = {
+                                                        Text(
+                                                            text = "${idx + 1}. ${card.title}",
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                        )
+                                                    },
+                                                )
+                                            }
+                                            if (cards.size > 1 && activeIdx < cards.lastIndex) {
+                                                FilterChip(
+                                                    selected = false,
+                                                    onClick = {
+                                                        val list = cards.toMutableList()
+                                                        val item = list.removeAt(activeIdx)
+                                                        list.add(activeIdx + 1, item)
+                                                        updateCardsWithHistory(list)
+                                                        selectedCardIndex = activeIdx + 1
+                                                    },
+                                                    label = { Text("Front") },
+                                                )
+                                            }
+                                            if (cards.size > 1 && activeIdx > 0) {
+                                                FilterChip(
+                                                    selected = false,
+                                                    onClick = {
+                                                        val list = cards.toMutableList()
+                                                        val item = list.removeAt(activeIdx)
+                                                        list.add(activeIdx - 1, item)
+                                                        updateCardsWithHistory(list)
+                                                        selectedCardIndex = activeIdx - 1
+                                                    },
+                                                    label = { Text("Back") },
+                                                )
+                                            }
+                                            FilterChip(
+                                                selected = false,
+                                                onClick = {
+                                                    val list = cards.toMutableList().also { it.removeAt(activeIdx) }
+                                                    updateCardsWithHistory(list)
+                                                },
+                                                label = { Text("Remove") },
+                                            )
+                                        }
+
+                                        // 7 Card Style Chips
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            PosterrCardStyle.entries.forEach { style ->
+                                                FilterChip(
+                                                    selected = activeCard.style == style,
+                                                    onClick = {
+                                                        val updated = cards.toMutableList()
+                                                        updated[activeIdx] = activeCard.copy(style = style)
+                                                        updateCardsWithHistory(updated)
+                                                    },
+                                                    label = { Text(style.label) },
+                                                    modifier = Modifier.testTag("posterr_style_${style.name.lowercase()}"),
+                                                )
+                                            }
+                                        }
+
+                                        // Accent Swatches
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text("Tint", style = MaterialTheme.typography.labelSmall, color = VansycColors.SilverMist)
+                                            POSTERR_ACCENT_SWATCHES.forEach { (swatchColor, swatchArgb) ->
+                                                val selected = activeCard.customAccentArgb == swatchArgb
+                                                Box(
+                                                    modifier =
+                                                        Modifier
+                                                            .size(28.dp)
+                                                            .clip(CircleShape)
+                                                            .background(swatchColor)
+                                                            .border(
+                                                                width = if (selected) 2.dp else 1.dp,
+                                                                color = if (selected) VansycColors.PureWhite else Color.White.copy(alpha = 0.25f),
+                                                                shape = CircleShape,
+                                                            ).clickable {
+                                                                val updated = cards.toMutableList()
+                                                                updated[activeIdx] = activeCard.copy(customAccentArgb = swatchArgb)
+                                                                updateCardsWithHistory(updated, recordHistory = false)
+                                                            },
+                                                )
+                                            }
+                                        }
+
+                                        CompactSliderRow(
+                                            label = "Opacity",
+                                            value = activeCard.opacity,
+                                            range = 0.35f..1f,
+                                            accent = accent,
+                                            softAccent = softAccent,
+                                            onValueChange = { v ->
+                                                cards = cards.toMutableList().also { it[activeIdx] = activeCard.copy(opacity = v) }
+                                            },
+                                        )
+                                        CompactSliderRow(
+                                            label = "3D Tilt",
+                                            value = activeCard.perspectiveYDeg,
+                                            range = -28f..28f,
+                                            accent = accent,
+                                            softAccent = softAccent,
+                                            onValueChange = { v ->
+                                                cards = cards.toMutableList().also { it[activeIdx] = activeCard.copy(perspectiveYDeg = v) }
+                                            },
+                                        )
+                                        CompactSliderRow(
+                                            label = "Shadow",
+                                            value = activeCard.shadowRadius,
+                                            range = 0f..56f,
+                                            accent = accent,
+                                            softAccent = softAccent,
+                                            onValueChange = { v ->
+                                                cards = cards.toMutableList().also { it[activeIdx] = activeCard.copy(shadowRadius = v) }
+                                            },
+                                        )
+                                    }
+
+                                    // Custom Text Overlays Quick Chips
+                                    if (textOverlays.isNotEmpty()) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            textOverlays.forEach { overlay ->
+                                                FilterChip(
+                                                    selected = overlay.behindSubject,
+                                                    onClick = {
+                                                        textOverlays =
+                                                            textOverlays.map {
+                                                                if (it.id == overlay.id) it.copy(behindSubject = !it.behindSubject) else it
+                                                            }
+                                                    },
+                                                    label = {
+                                                        Text(
+                                                            "${overlay.text} (${if (overlay.behindSubject) "Behind" else "Front"})",
+                                                            maxLines = 1,
+                                                        )
+                                                    },
+                                                )
+                                            }
+                                            FilterChip(
+                                                selected = false,
+                                                onClick = { textOverlays = emptyList() },
+                                                label = { Text("Clear Text") },
+                                            )
+                                        }
+                                    }
+                                }
+
+                                PosterrEditMode.MASK -> {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        FilterChip(
+                                            selected = brushAddsForeground,
+                                            onClick = { brushAddsForeground = true },
+                                            label = { Text("Restore Subject") },
+                                        )
+                                        FilterChip(
+                                            selected = !brushAddsForeground,
+                                            onClick = { brushAddsForeground = false },
+                                            label = { Text("Erase Mask") },
+                                        )
+                                        FilterChip(
+                                            selected = tuning.showMaskOverlay,
+                                            onClick = { tuning = tuning.copy(showMaskOverlay = !tuning.showMaskOverlay) },
+                                            label = { Text("Blue Tint") },
+                                        )
+                                        FilterChip(
+                                            selected = false,
+                                            onClick = {
+                                                val current = alphaMask ?: return@FilterChip
+                                                pushMaskSnapshot()
+                                                val inverted = engine.invertMask(current)
+                                                alphaMask = inverted
+                                                foregroundCutout = engine.buildForegroundCutout(activePhoto, inverted)
+                                                maskRevision++
+                                            },
+                                            label = { Text("Invert") },
+                                        )
+                                    }
+                                    CompactSliderRow(
+                                        label = "Brush",
+                                        value = brushSizePx,
+                                        range = 14f..110f,
+                                        accent = accent,
+                                        softAccent = softAccent,
+                                        onValueChange = { brushSizePx = it },
+                                    )
+                                    CompactSliderRow(
+                                        label = "Feather",
+                                        value = edgeFeather,
+                                        range = 0.05f..0.45f,
+                                        accent = accent,
+                                        softAccent = softAccent,
+                                        onValueChange = { feather ->
+                                            edgeFeather = feather
+                                            val conf = rawConfidence ?: return@CompactSliderRow
+                                            scope.launch {
+                                                val refined = engine.refineMaskFromConfidence(activePhoto.width, activePhoto.height, conf, maskThreshold, feather)
+                                                alphaMask = refined
+                                                foregroundCutout = withContext(Dispatchers.Default) { engine.buildForegroundCutout(activePhoto, refined) }
+                                                maskRevision++
+                                            }
+                                        },
+                                    )
+                                }
+
+                                PosterrEditMode.CANVAS -> {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        PosterrAspectRatio.entries.forEach { ratio ->
+                                            FilterChip(
+                                                selected = tuning.aspectRatio == ratio,
+                                                onClick = { tuning = tuning.copy(aspectRatio = ratio) },
+                                                label = { Text(ratio.label) },
+                                            )
+                                        }
+                                        FilterChip(
+                                            selected = tuning.showWatermark,
+                                            onClick = { tuning = tuning.copy(showWatermark = !tuning.showWatermark) },
+                                            label = { Text("VANSYC Mark") },
+                                        )
+                                    }
+                                    CompactSliderRow(
+                                        label = "Dim",
+                                        value = tuning.dimAlpha,
+                                        range = 0f..0.60f,
+                                        accent = accent,
+                                        softAccent = softAccent,
+                                        onValueChange = { tuning = tuning.copy(dimAlpha = it) },
+                                    )
+                                    CompactSliderRow(
+                                        label = "Vignette",
+                                        value = tuning.vignetteStrength,
+                                        range = 0f..0.85f,
+                                        accent = accent,
+                                        softAccent = softAccent,
+                                        onValueChange = { tuning = tuning.copy(vignetteStrength = it) },
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
     }
 
-    if (showTutorial) {
-        PosterrGuidedTutorialSheet(
-            accent = accent,
-            softAccent = softAccent,
-            onDismiss = ::dismissTutorial,
+    // Real Library Tabbed Music Picker Sheet
+    if (showMusicPicker) {
+        PosterrMusicPickerSheet(
+            database = database,
+            onSelectSong = { song ->
+                scope.launch {
+                    val card = buildCardFromSong(context, song, cards.size, defaultCardStyle)
+                    updateCardsWithHistory(cards + card)
+                    selectedCardIndex = cards.lastIndex.coerceAtLeast(0)
+                    showMusicPicker = false
+                }
+            },
+            onDismiss = { showMusicPicker = false },
         )
+    }
+
+    // Custom Text Overlay Dialog
+    if (showAddTextDialog) {
+        var draftText by remember { mutableStateOf("") }
+        var behindSubject by remember { mutableStateOf(true) }
+        AlertDialog(
+            onDismissRequest = { showAddTextDialog = false },
+            containerColor = VansycColors.DeepGraphite,
+            titleContentColor = VansycColors.PureWhite,
+            textContentColor = VansycColors.SilverMist,
+            title = { Text("Add Depth Text Badge", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = draftText,
+                        onValueChange = { draftText = it },
+                        placeholder = { Text("e.g., LATE NIGHT SESSION") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    FilterChip(
+                        selected = behindSubject,
+                        onClick = { behindSubject = !behindSubject },
+                        label = { Text(if (behindSubject) "Layer 2: Behind Subject" else "Layer 4: Above Subject") },
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (draftText.isNotBlank()) {
+                            textOverlays =
+                                textOverlays +
+                                PosterrTextOverlay(
+                                    id = "txt_${System.currentTimeMillis()}",
+                                    text = draftText.trim(),
+                                    normalizedY = (0.14f + textOverlays.size * 0.12f).coerceIn(0.12f, 0.85f),
+                                    behindSubject = behindSubject,
+                                )
+                        }
+                        showAddTextDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = accent),
+                ) {
+                    Text("Add", color = VansycColors.PureWhite)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddTextDialog = false }) {
+                    Text("Cancel", color = VansycColors.SilverMist)
+                }
+            },
+        )
+    }
+
+    // Posterr 3-Layer Interactive Tutorial
+    if (showTutorial) {
+        ModalBottomSheet(
+            onDismissRequest = { showTutorial = false },
+            containerColor = VansycColors.ObsidianBlack,
+            contentColor = VansycColors.PureWhite,
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                VansycSectionHeader(
+                    title = "HOW POSTERR 3.0 WORKS",
+                    subtitle = "True 3-layer depth compositing with on-device ML Kit segmentation",
+                )
+                TutorialStepCard("1. Background Photo", "Select any portrait or scene. On-device ML Kit automatically isolates the foreground subject.")
+                TutorialStepCard("2. Floating Music Cards", "Tap + ADD MUSIC to pick real tracks from your library. Drag, pinch-scale, rotate, and pick from 7 card styles.")
+                TutorialStepCard("3. Depth Occlusion & Export", "Your subject cleanly overlaps the floating cards. Fine-tune edges in Depth Mask mode and save high-res PNGs.")
+                Button(
+                    onClick = { showTutorial = false },
+                    colors = ButtonDefaults.buttonColors(containerColor = accent),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+                ) {
+                    Text("Got It", color = VansycColors.PureWhite, fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.height(14.dp))
+            }
+        }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PosterrGuidedTutorialSheet(
+private fun PosterrLandingScreen(
     accent: Color,
     softAccent: Color,
-    onDismiss: () -> Unit,
+    savedPosters: List<SavedPosterrEntry>,
+    onCreateNew: () -> Unit,
+    onPickTemplate: (PosterrTemplatePreset) -> Unit,
+    onOpenTutorial: () -> Unit,
+    onShareSaved: (SavedPosterrEntry) -> Unit,
+    onDeleteSaved: (SavedPosterrEntry) -> Unit,
 ) {
-    val steps =
-        remember {
-            listOf(
-                Triple("1. Pick Any Photo", "Choose a portrait or favorite shot using Android Photo Picker.", "No broad storage permissions required."),
-                Triple("2. Automatic Subject Extraction", "On-device ML Kit detects and isolates your foreground subject automatically.", "Runs locally for full privacy."),
-                Triple("3. True 3-Layer Depth", "Music cards sit naturally between Layer 1 (Background) and Layer 3 (Subject Cutout).", "Your subject overlaps the cards like magazine art."),
-                Triple("4. Style & Position Cards", "Drag, pinch, rotate, and adjust 3D tilt, text size, style, and accent tints for up to 5 tracks.", "Tap Tracks to pick songs from your library."),
-                Triple("5. Precision Mask Refinement", "Switch to Mask mode to Restore or Erase details, inspect the blue mask overlay, and tune Feather.", "Includes Undo/Redo, Invert, and Reset Auto."),
-                Triple("6. Frame Your Canvas", "Switch to Canvas mode to pick 9:16 Story, 4:5 Poster, or 1:1 Square and pinch-zoom the background.", "Both Layer 1 and Layer 3 stay pixel-locked."),
-                Triple("7. Save High-Res PNG & Share", "Tap Checkmark to export full-resolution PNG to Pictures/VANSYC or Share directly to social stories.", "Reopen this guide anytime via the info icon."),
-            )
-        }
-    var stepIndex by remember { mutableIntStateOf(0) }
-    val (title, body, tip) = steps[stepIndex]
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = VansycColors.ObsidianBlack,
-        contentColor = VansycColors.PureWhite,
+    Column(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+        // Hero Depth Banner
+        VansycGlassCard(
+            modifier = Modifier.fillMaxWidth(),
+            level = VansycGlassLevel.HIGHLIGHTED,
+            contentPadding = 20.dp,
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = "POSTERR 2.0 GUIDE • ${stepIndex + 1} / ${steps.size}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = softAccent,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    text = "Skip",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = VansycColors.SilverMist,
-                    modifier = Modifier.clickable(onClick = onDismiss).padding(6.dp).testTag("posterr_tutorial_skip"),
-                )
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "DEPTH MUSIC POSTERS",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = softAccent,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.6.sp,
+                    )
+                    Text(
+                        text = "Float Your Music Behind Any Subject",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = VansycColors.PureWhite,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = "Pick a photo, let on-device segmentation extract your subject, and arrange up to 7 Liquid Glass music card styles in true 3-layer depth.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = VansycColors.SilverMist,
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                VansycLogoMark(modifier = Modifier.size(44.dp), tint = softAccent)
             }
 
-            // Progress Dots
+            Spacer(Modifier.height(14.dp))
+
+            // 3-Layer Visual Diagram
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                steps.indices.forEach { idx ->
-                    Box(
-                        modifier =
-                            Modifier
-                                .weight(1f)
-                                .height(4.dp)
-                                .clip(CircleShape)
-                                .background(if (idx <= stepIndex) accent else VansycColors.PureWhite.copy(alpha = 0.16f)),
+                LayerDiagramChip("L1", "Photo", Modifier.weight(1f))
+                LayerDiagramChip("L2", "Music Cards", Modifier.weight(1f), highlighted = true, accent = softAccent)
+                LayerDiagramChip("L3", "Subject", Modifier.weight(1f))
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            Button(
+                onClick = onCreateNew,
+                colors = ButtonDefaults.buttonColors(containerColor = accent),
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 52.dp).testTag("posterr_create_new_button"),
+            ) {
+                Icon(
+                    imageVector = MetrolistIcons.Outlined.Image,
+                    contentDescription = null,
+                    tint = VansycColors.PureWhite,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "Create New Poster (Pick Photo)",
+                    color = VansycColors.PureWhite,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+
+        // One-Tap Templates
+        VansycSectionHeader(
+            title = "POSTER TEMPLATES",
+            subtitle = "Choose a framing preset and jump straight into your photo",
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            POSTERR_TEMPLATES.forEach { preset ->
+                Column(
+                    modifier =
+                        Modifier
+                            .width(168.dp)
+                            .vansycRoleGlass(VansycGlassRole.SETTINGS_FROST, RoundedCornerShape(20.dp))
+                            .clip(RoundedCornerShape(20.dp))
+                            .clickable { onPickTemplate(preset) }
+                            .padding(14.dp)
+                            .testTag("posterr_template_${preset.id}"),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = preset.aspectRatio.label.uppercase(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = softAccent,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.sp,
+                    )
+                    Text(
+                        text = preset.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = VansycColors.PureWhite,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = preset.subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = VansycColors.SilverMist,
+                        maxLines = 2,
                     )
                 }
             }
+        }
 
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .vansycSurfaceGlass(shape = RoundedCornerShape(22.dp), accentGlow = true)
-                        .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+        // Real Saved Posters Section
+        VansycSectionHeader(
+            title = "RECENT SAVED POSTERS",
+            subtitle = if (savedPosters.isEmpty()) "Your exported posters will appear here" else "${savedPosters.size} saved locally on device",
+        )
+        if (savedPosters.isEmpty()) {
+            VansycGlassCard(modifier = Modifier.fillMaxWidth(), level = VansycGlassLevel.SUBTLE, contentPadding = 18.dp) {
                 Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = VansycColors.PureWhite,
-                )
-                Text(
-                    text = body,
-                    style = MaterialTheme.typography.bodyMedium,
+                    text = "No posters saved yet. Create and save a poster above to build your personal Posterr gallery.",
+                    style = MaterialTheme.typography.bodySmall,
                     color = VansycColors.SilverMist,
                 )
-                Text(
-                    text = tip,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = softAccent,
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                savedPosters.forEach { entry ->
+                    SavedPosterThumbnailCard(
+                        entry = entry,
+                        softAccent = softAccent,
+                        onShare = { onShareSaved(entry) },
+                        onDelete = { onDeleteSaved(entry) },
+                    )
+                }
+            }
+        }
+
+        OutlinedButton(
+            onClick = onOpenTutorial,
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 46.dp),
+        ) {
+            Text("View 3-Layer Guide", color = softAccent, fontWeight = FontWeight.SemiBold)
+        }
+        Spacer(Modifier.height(16.dp))
+    }
+}
+
+@Composable
+private fun SavedPosterThumbnailCard(
+    entry: SavedPosterrEntry,
+    softAccent: Color,
+    onShare: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    var thumb by remember(entry.file.absolutePath) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(entry.file.absolutePath) {
+        thumb = PosterrProjectStore.decodeThumbnail(entry.file, maxEdge = 360)
+    }
+
+    Column(
+        modifier =
+            Modifier
+                .width(136.dp)
+                .vansycSurfaceGlass(VansycGlassLevel.FROSTED, RoundedCornerShape(18.dp))
+                .padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .height(168.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(VansycColors.DeepGraphite),
+            contentAlignment = Alignment.Center,
+        ) {
+            thumb?.let { bmp ->
+                Image(
+                    bitmap = bmp.asImageBitmap(),
+                    contentDescription = entry.label,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                if (stepIndex > 0) {
-                    Button(
-                        onClick = { stepIndex-- },
-                        colors = ButtonDefaults.buttonColors(containerColor = VansycColors.DeepGraphite),
-                        modifier = Modifier.weight(1f).testTag("posterr_tutorial_prev"),
-                    ) {
-                        Text("Back", color = VansycColors.PureWhite)
-                    }
-                }
-                Button(
-                    onClick = {
-                        if (stepIndex < steps.lastIndex) {
-                            stepIndex++
-                        } else {
-                            onDismiss()
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = accent),
-                    modifier = Modifier.weight(1f).testTag("posterr_tutorial_next"),
-                ) {
-                    Text(if (stepIndex < steps.lastIndex) "Next Step" else "Start Creating", color = VansycColors.PureWhite)
-                }
-            }
-            Spacer(Modifier.height(14.dp))
         }
+        Text(
+            text = entry.label,
+            style = MaterialTheme.typography.labelMedium,
+            color = VansycColors.PureWhite,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = "Share",
+                style = MaterialTheme.typography.labelSmall,
+                color = softAccent,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.clickable(onClick = onShare).padding(4.dp),
+            )
+            Text(
+                text = "Delete",
+                style = MaterialTheme.typography.labelSmall,
+                color = VansycColors.SilverMist,
+                modifier = Modifier.clickable(onClick = onDelete).padding(4.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun LayerDiagramChip(
+    badge: String,
+    label: String,
+    modifier: Modifier = Modifier,
+    highlighted: Boolean = false,
+    accent: Color = VansycColors.ElectricBlueSoft,
+) {
+    Column(
+        modifier =
+            modifier
+                .clip(RoundedCornerShape(14.dp))
+                .background(if (highlighted) accent.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.06f))
+                .border(
+                    width = 0.8.dp,
+                    color = if (highlighted) accent.copy(alpha = 0.5f) else Color.White.copy(alpha = 0.14f),
+                    shape = RoundedCornerShape(14.dp),
+                ).padding(vertical = 8.dp, horizontal = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = badge,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (highlighted) accent else VansycColors.SilverMist,
+            fontWeight = FontWeight.Bold,
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = VansycColors.PureWhite,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun TutorialStepCard(
+    title: String,
+    body: String,
+) {
+    VansycGlassCard(modifier = Modifier.fillMaxWidth(), level = VansycGlassLevel.SUBTLE, contentPadding = 14.dp) {
+        Text(text = title, style = MaterialTheme.typography.titleSmall, color = VansycColors.PureWhite, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(4.dp))
+        Text(text = body, style = MaterialTheme.typography.bodySmall, color = VansycColors.SilverMist)
     }
 }
 
@@ -1232,7 +1448,7 @@ private fun CompactSliderRow(
         )
         Text(
             text =
-                if (range.endInclusive <= 1f) {
+                if (range.endInclusive <= 1f && range.start >= 0f) {
                     "${(value * 100).roundToInt()}%"
                 } else {
                     "${value.roundToInt()}"
@@ -1240,7 +1456,7 @@ private fun CompactSliderRow(
             color = VansycColors.SilverMist,
             style = MaterialTheme.typography.labelSmall,
             textAlign = TextAlign.End,
-            modifier = Modifier.width(36.dp),
+            modifier = Modifier.width(38.dp),
         )
     }
 }
@@ -1249,14 +1465,15 @@ private suspend fun buildCardFromSong(
     context: Context,
     song: Song,
     index: Int,
+    style: PosterrCardStyle,
 ): PosterrCardModel {
     val presets =
         listOf(
-            Triple(0.24f, 0.28f, -8f),
-            Triple(0.76f, 0.24f, 7f),
-            Triple(0.24f, 0.72f, -5f),
-            Triple(0.76f, 0.72f, 6f),
-            Triple(0.50f, 0.50f, 0f),
+            Triple(0.26f, 0.28f, -7f),
+            Triple(0.74f, 0.25f, 7f),
+            Triple(0.25f, 0.70f, -5f),
+            Triple(0.74f, 0.70f, 6f),
+            Triple(0.50f, 0.48f, 0f),
         )
     val (x, y, rot) = presets[index % presets.size]
     val artBitmap =
@@ -1276,7 +1493,7 @@ private suspend fun buildCardFromSong(
     val elapsedSec = (totalSec * 0.62f).toInt()
     val elapsedLabel = "%d:%02d".format(elapsedSec / 60, elapsedSec % 60)
     return PosterrCardModel(
-        id = song.id,
+        id = "${song.id}_${System.currentTimeMillis()}_$index",
         title = song.title,
         artist = song.artists.joinToString(", ") { it.name }.ifBlank { "Unknown Artist" },
         albumName = (song.album?.title ?: song.song.albumName).orEmpty(),
@@ -1287,5 +1504,6 @@ private suspend fun buildCardFromSong(
         normalizedY = y,
         rotationZDeg = rot,
         perspectiveYDeg = if (x < 0.5f) 10f else -10f,
+        style = style,
     )
 }

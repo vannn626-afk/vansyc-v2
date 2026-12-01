@@ -8,10 +8,12 @@ package com.metrolist.android.ui.vansyc
 import android.graphics.RenderEffect
 import android.graphics.Shader
 import android.os.Build
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -57,15 +59,19 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.toBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -719,3 +725,105 @@ fun VansycAmbientDivider(modifier: Modifier = Modifier) {
                 ),
     )
 }
+
+/**
+ * Semantic Liquid Glass 3.0 surface roles giving each UI layer distinct optical properties.
+ */
+enum class VansycGlassRole {
+    DOCK,
+    CRYSTAL_CONTROL,
+    ISLAND,
+    ELEVATED_DIALOG,
+    ARTWORK_PANEL,
+    SETTINGS_FROST,
+}
+
+fun Modifier.vansycRoleGlass(
+    role: VansycGlassRole,
+    shape: Shape = RoundedCornerShape(24.dp),
+    ambientTint: Color? = null,
+    active: Boolean = false,
+): Modifier =
+    when (role) {
+        VansycGlassRole.DOCK ->
+            vansycSurfaceGlass(
+                shape = shape,
+                level = if (active) VansycGlassLevel.HIGHLIGHTED else VansycGlassLevel.FLOATING,
+                borderWidth = 1.dp,
+                ambientTint = ambientTint,
+            )
+
+        VansycGlassRole.CRYSTAL_CONTROL ->
+            vansycSurfaceGlass(
+                shape = shape,
+                level = if (active) VansycGlassLevel.HIGHLIGHTED else VansycGlassLevel.CLEAR,
+                borderWidth = 1.dp,
+                ambientTint = ambientTint,
+            )
+
+        VansycGlassRole.ISLAND ->
+            vansycSurfaceGlass(
+                shape = shape,
+                level = VansycGlassLevel.DEEP,
+                borderWidth = 1.2.dp,
+                ambientTint = ambientTint,
+            )
+
+        VansycGlassRole.ELEVATED_DIALOG ->
+            vansycSurfaceGlass(
+                shape = shape,
+                level = VansycGlassLevel.FLOATING,
+                borderWidth = 1.2.dp,
+                ambientTint = ambientTint,
+            )
+
+        VansycGlassRole.ARTWORK_PANEL ->
+            vansycSurfaceGlass(
+                shape = shape,
+                level = VansycGlassLevel.FROSTED,
+                borderWidth = 1.dp,
+                ambientTint = ambientTint,
+            )
+
+        VansycGlassRole.SETTINGS_FROST ->
+            vansycSurfaceGlass(
+                shape = shape,
+                level = if (active) VansycGlassLevel.HIGHLIGHTED else VansycGlassLevel.FROSTED,
+                borderWidth = 0.9.dp,
+                ambientTint = ambientTint,
+            )
+    }
+
+/**
+ * Crash-proof Android Drawable renderer for Jetpack Compose.
+ * Safely renders VectorDrawable, Gradient/Shape XML, LayerDrawable, AdaptiveIconDrawable,
+ * PNG, JPG, and WebP without ever throwing painterResource's "Only VectorDrawables..." error.
+ */
+@Composable
+fun VansycDrawableImage(
+    @DrawableRes resId: Int,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+    contentScale: ContentScale = ContentScale.Crop,
+    renderSizePx: Int = 192,
+) {
+    val context = LocalContext.current
+    val bitmap =
+        remember(context, resId, renderSizePx) {
+            runCatching {
+                ContextCompat
+                    .getDrawable(context, resId)
+                    ?.toBitmap(width = renderSizePx, height = renderSizePx)
+                    ?.asImageBitmap()
+            }.getOrNull()
+        }
+    if (bitmap != null) {
+        Image(
+            bitmap = bitmap,
+            contentDescription = contentDescription,
+            contentScale = contentScale,
+            modifier = modifier,
+        )
+    }
+}
+

@@ -6,7 +6,6 @@
 package com.metrolist.android.ui.vansyc
 
 import android.widget.Toast
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -38,10 +37,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -77,6 +76,7 @@ fun VansycAppIconStudioSheet(
     val accent = studio.accentPreset.primaryColor
     val softAccent = studio.accentPreset.softColor
     var selectedIcon by remember { mutableStateOf(AppIcon.fromPreference(Settings.shared.appIcon)) }
+    val activeEdition = VANSYC_ICON_EDITIONS.firstOrNull { it.appIcon == selectedIcon } ?: VANSYC_ICON_EDITIONS.first()
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -105,13 +105,51 @@ fun VansycAppIconStudioSheet(
                     fontWeight = FontWeight.Bold,
                     color = VansycColors.PureWhite,
                 )
-                Text(
-                    text = "Choose how VANSYC appears on your home screen. Your selection persists automatically across restarts.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = VansycColors.SilverMist,
-                )
             }
 
+            // Active Icon Hero Preview Card
+            Row(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .vansycRoleGlass(
+                            role = VansycGlassRole.ELEVATED_DIALOG,
+                            shape = RoundedCornerShape(24.dp),
+                            active = true,
+                        ).padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                VansycAppIconPreviewTile(
+                    appIcon = activeEdition.appIcon,
+                    title = activeEdition.title,
+                    selected = true,
+                    softAccent = softAccent,
+                    modifier = Modifier.size(68.dp),
+                )
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        text = "ACTIVE LAUNCHER ICON",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = softAccent,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.3.sp,
+                    )
+                    Text(
+                        text = activeEdition.title,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = VansycColors.PureWhite,
+                    )
+                    Text(
+                        text = activeEdition.subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = VansycColors.SilverMist,
+                    )
+                }
+            }
+
+            // All 7 Editions rendered with crash-proof VansycDrawableImage
             VANSYC_ICON_EDITIONS.forEach { edition ->
                 val isSelected = selectedIcon == edition.appIcon
                 Row(
@@ -120,50 +158,39 @@ fun VansycAppIconStudioSheet(
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 76.dp)
                             .testTag("icon_studio_${edition.appIcon.name.lowercase()}")
-                            .vansycSurfaceGlass(
+                            .vansycRoleGlass(
+                                role = VansycGlassRole.SETTINGS_FROST,
                                 shape = RoundedCornerShape(22.dp),
-                                level = if (isSelected) VansycGlassLevel.HIGHLIGHTED else VansycGlassLevel.FROSTED,
+                                active = isSelected,
                             ).clickable {
-                                selectedIcon = edition.appIcon
-                                Settings.shared.appIcon = edition.appIcon.name
-                                IconUtils.setIcon(context, edition.appIcon)
+                                val switched =
+                                    runCatching {
+                                        IconUtils.setIcon(context, edition.appIcon)
+                                        Settings.shared.appIcon = edition.appIcon.name
+                                        selectedIcon = edition.appIcon
+                                        true
+                                    }.getOrDefault(false)
                                 Toast
                                     .makeText(
                                         context,
-                                        "App icon changed to ${edition.title}. Your launcher may take a few seconds to refresh.",
+                                        if (switched) {
+                                            "App icon updated to ${edition.title}. Your launcher may take a few seconds to refresh."
+                                        } else {
+                                            "Your launcher prevented switching to ${edition.title}."
+                                        },
                                         Toast.LENGTH_SHORT,
                                     ).show()
                             }.padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    Box(
-                        modifier =
-                            Modifier
-                                .size(56.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                                .border(
-                                    width = if (isSelected) 1.5.dp else 1.dp,
-                                    color = if (isSelected) softAccent else VansycColors.PureWhite.copy(alpha = 0.22f),
-                                    shape = RoundedCornerShape(16.dp),
-                                ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        edition.appIcon.previewBackgroundRes?.let { bgRes ->
-                            Image(
-                                painter = painterResource(bgRes),
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        }
-                        Image(
-                            painter = painterResource(edition.appIcon.previewRes),
-                            contentDescription = edition.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
+                    VansycAppIconPreviewTile(
+                        appIcon = edition.appIcon,
+                        title = edition.title,
+                        selected = isSelected,
+                        softAccent = softAccent,
+                        modifier = Modifier.size(56.dp),
+                    )
 
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
@@ -201,12 +228,48 @@ fun VansycAppIconStudioSheet(
 
             VansycGlassCard(modifier = Modifier.fillMaxWidth(), level = VansycGlassLevel.CLEAR, contentPadding = 12.dp) {
                 Text(
-                    text = "Android Launcher Note: Some third-party or OEM launchers (MIUI/HyperOS, One UI, ColorOS) cache launcher icons briefly or recreate the home shortcut after switching icons.",
+                    text = "Android Launcher Note: Switching icons updates Android's launcher activity-alias. Some OEM launchers (HyperOS/MIUI, One UI, ColorOS) briefly cache icons or recreate the home shortcut.",
                     style = MaterialTheme.typography.bodySmall,
                     color = VansycColors.SilverMist,
                 )
             }
             Spacer(Modifier.height(14.dp))
         }
+    }
+}
+
+@Composable
+fun VansycAppIconPreviewTile(
+    appIcon: AppIcon,
+    title: String,
+    selected: Boolean,
+    softAccent: Color,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier =
+            modifier
+                .clip(RoundedCornerShape(16.dp))
+                .border(
+                    width = if (selected) 1.5.dp else 1.dp,
+                    color = if (selected) softAccent else VansycColors.PureWhite.copy(alpha = 0.22f),
+                    shape = RoundedCornerShape(16.dp),
+                ),
+        contentAlignment = Alignment.Center,
+    ) {
+        appIcon.previewBackgroundRes?.let { bgRes ->
+            VansycDrawableImage(
+                resId = bgRes,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        VansycDrawableImage(
+            resId = appIcon.previewRes,
+            contentDescription = title,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
     }
 }

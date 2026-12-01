@@ -57,10 +57,11 @@ import com.metrolist.android.ui.vansyc.VansycColors
 import com.metrolist.android.ui.vansyc.VansycGlassCard
 import com.metrolist.android.ui.vansyc.VansycGlassLevel
 import com.metrolist.android.ui.vansyc.VansycGlassPillButton
+import com.metrolist.android.ui.vansyc.VansycGlassRole
 import com.metrolist.android.ui.vansyc.VansycLogoMark
 import com.metrolist.android.ui.vansyc.VansycSectionHeader
 import com.metrolist.android.ui.vansyc.rememberVansycStudioConfig
-import com.metrolist.android.ui.vansyc.vansycSurfaceGlass
+import com.metrolist.android.ui.vansyc.vansycRoleGlass
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.ui.settings.LocalSettingsPageHasTopBar
@@ -88,9 +89,10 @@ fun AndroidAboutScreen(
                     TopAppBar(
                         title = {
                             Text(
-                                text = "About VANSYC",
+                                text = "ABOUT VANSYC",
                                 color = VansycColors.PureWhite,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Black,
+                                letterSpacing = 1.4.sp,
                             )
                         },
                         navigationIcon = {
@@ -118,7 +120,7 @@ fun AndroidAboutScreen(
                     ),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                // 1. VANSYC 2.0 Floating Medallion Hero Card
+                // 1. VANSYC 3.0 Brand Medallion
                 item(key = "vansyc_hero") {
                     VansycGlassCard(
                         modifier = Modifier.fillMaxWidth(),
@@ -133,26 +135,34 @@ fun AndroidAboutScreen(
                             Box(
                                 modifier =
                                     Modifier
-                                        .size(96.dp)
-                                        .clip(RoundedCornerShape(28.dp))
+                                        .size(100.dp)
+                                        .clip(RoundedCornerShape(30.dp))
                                         .background(
                                             Brush.radialGradient(
-                                                colors = listOf(accent.copy(alpha = 0.45f), VansycColors.ObsidianBlack),
+                                                colors = listOf(accent.copy(alpha = 0.42f), VansycColors.ObsidianBlack),
                                             ),
-                                        ).vansycSurfaceGlass(
-                                            shape = RoundedCornerShape(28.dp),
-                                            level = VansycGlassLevel.FLOATING,
+                                        ).vansycRoleGlass(
+                                            role = VansycGlassRole.ELEVATED_DIALOG,
+                                            shape = RoundedCornerShape(30.dp),
+                                            active = true,
                                         ),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 VansycLogoMark(
-                                    modifier = Modifier.size(66.dp),
+                                    modifier = Modifier.size(68.dp),
                                     tint = VansycColors.PureWhite,
                                 )
                             }
 
                             Text(
-                                text = "VANSYC 2.0",
+                                text = "ABOUT VANSYC",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = softAccent,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 2.6.sp,
+                            )
+                            Text(
+                                text = "VANSYC",
                                 style = MaterialTheme.typography.headlineMedium,
                                 fontWeight = FontWeight.Black,
                                 letterSpacing = 4.sp,
@@ -165,7 +175,7 @@ fun AndroidAboutScreen(
                                 color = softAccent,
                             )
                             Text(
-                                text = "A Liquid Glass 2.0 music experience crafted for Android 10+ featuring 7-theme Vansyc Island, on-device 3-layer Posterr Studio, Weekly Recap, Listening Streaks, and App Icon Studio.",
+                                text = "A refined dark-first music client designed around translucent Liquid Glass surfaces, creative music posters, lyric story cards, and real listening insights.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = VansycColors.SilverMist,
                                 textAlign = TextAlign.Center,
@@ -174,13 +184,12 @@ fun AndroidAboutScreen(
 
                             Spacer(Modifier.height(4.dp))
 
-                            // Version & Build Badge (tap 7 times to unlock developer tools)
                             Box(
                                 modifier =
                                     Modifier
                                         .testTag("about_version_badge")
                                         .clip(CircleShape)
-                                        .vansycSurfaceGlass(shape = CircleShape, level = VansycGlassLevel.FLOATING)
+                                        .vansycRoleGlass(role = VansycGlassRole.CRYSTAL_CONTROL, shape = CircleShape)
                                         .clickable {
                                             versionTapCount++
                                             if (versionTapCount >= 7) {
@@ -193,7 +202,7 @@ fun AndroidAboutScreen(
                             ) {
                                 val buildType = if (BuildConfig.DEBUG) "Debug" else "Release"
                                 Text(
-                                    text = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) • $buildType • Android ${Build.VERSION.RELEASE}",
+                                    text = "v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE}) • $buildType • Android ${Build.VERSION.RELEASE}",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = VansycColors.PureWhite,
                                     fontWeight = FontWeight.SemiBold,
@@ -203,54 +212,37 @@ fun AndroidAboutScreen(
                     }
                 }
 
-                // 2. VANSYC 2.0 Architecture & Capabilities
-                item(key = "vansyc_highlights") {
-                    VansycGlassCard(modifier = Modifier.fillMaxWidth(), level = VansycGlassLevel.FLOATING) {
+                // 2. Honest Build & Capabilities Overview
+                item(key = "vansyc_build_info") {
+                    VansycGlassCard(modifier = Modifier.fillMaxWidth(), level = VansycGlassLevel.FROSTED) {
                         VansycSectionHeader(
-                            title = "VANSYC 2.0 Architecture",
-                            subtitle = "Engineered for 60 FPS optical fluidity with automatic low-RAM fallbacks",
+                            title = "Application Details",
+                            subtitle = "Build environment & feature transparency",
                         )
                         Spacer(Modifier.height(12.dp))
-                        AboutInfoRow(
-                            label = "Design System",
-                            value = "Liquid Glass 2.0 • 5 Optical Material Levels & Light/Dark Frost",
-                        )
+                        AboutInfoRow(label = "Developer", value = "Leovan Studio (Mhmmd Sofandi)")
+                        VansycAmbientDivider(Modifier.padding(vertical = 8.dp))
+                        AboutInfoRow(label = "Package & SDK", value = "${BuildConfig.APPLICATION_ID} • API ${Build.VERSION.SDK_INT}")
                         VansycAmbientDivider(Modifier.padding(vertical = 8.dp))
                         AboutInfoRow(
-                            label = "Vansyc Island 2.0",
-                            value = "7 Distinct Themes • Android 10+ Universal Overlay & MediaSession",
-                        )
-                        VansycAmbientDivider(Modifier.padding(vertical = 8.dp))
-                        AboutInfoRow(
-                            label = "Posterr 2.0 Studio",
-                            value = "On-Device ML Kit Segmentation • 3-Layer Depth & Guided 7-Step Tutorial",
-                        )
-                        VansycAmbientDivider(Modifier.padding(vertical = 8.dp))
-                        AboutInfoRow(
-                            label = "Recap, Streak & Icons",
-                            value = "Real PlayHistory Analytics • 9:16 PNG Cards • 7 Adaptive Launcher Icons",
-                        )
-                        VansycAmbientDivider(Modifier.padding(vertical = 8.dp))
-                        AboutInfoRow(
-                            label = "Application ID & SDK",
-                            value = "${BuildConfig.APPLICATION_ID} • API ${Build.VERSION.SDK_INT}",
+                            label = "Creative & Playback Suite",
+                            value = "Liquid Glass UI, Posterr 3-Layer Editor, Lyric Maker, Listening Streak, Weekly Recap, and Android-compatible Vansyc Island (permission-gated overlay with MediaStyle notification fallback).",
                         )
                     }
                 }
 
-                // 3. Privacy & On-Device Processing Statement
+                // 3. Privacy & On-Device Processing
                 item(key = "vansyc_privacy") {
                     VansycGlassCard(modifier = Modifier.fillMaxWidth(), level = VansycGlassLevel.FROSTED) {
                         VansycSectionHeader(
-                            title = "Privacy & On-Device Processing",
-                            subtitle = "Your listening habits, photos, and notes stay under your control",
+                            title = "Privacy",
+                            subtitle = "Local-first analytics & photo processing",
                         )
                         Spacer(Modifier.height(8.dp))
                         Text(
                             text =
-                                "Posterr subject segmentation, Weekly Recap analytics, Listening Streaks, and Music Journal entries " +
-                                    "are computed locally on your device. Photo selection uses the zero-permission Android Photo Picker, " +
-                                    "and Spotify Import uses Spotify's own web login session without storing passwords.",
+                                "Weekly Recap, Listening Streaks, Music Journal notes, Posterr edits, and Lyric Maker exports " +
+                                    "are processed locally on your device. Photo selection uses the zero-permission Android Photo Picker.",
                             style = MaterialTheme.typography.bodySmall,
                             color = VansycColors.SilverMist,
                             lineHeight = 19.sp,
@@ -262,15 +254,15 @@ fun AndroidAboutScreen(
                 item(key = "vansyc_gpl_compliance") {
                     VansycGlassCard(modifier = Modifier.fillMaxWidth(), level = VansycGlassLevel.DEEP) {
                         VansycSectionHeader(
-                            title = "Open-Source License & Attribution",
+                            title = "Open-Source License & Credits",
                             subtitle = "GNU General Public License v3.0 (GPL-3.0)",
                         )
                         Spacer(Modifier.height(10.dp))
                         Text(
                             text =
-                                "VANSYC is an independent redesign and derivative work built upon the open-source Metrolist Project. " +
-                                    "In full compliance with the GNU General Public License v3.0 (GPL-3.0), all original copyright notices, " +
-                                    "upstream contributor attributions, and copyleft obligations are preserved intact.",
+                                "VANSYC is a derivative work based on the open-source Metrolist Project. " +
+                                    "In accordance with the GNU General Public License v3.0 (GPL-3.0), all original copyright notices, " +
+                                    "upstream contributor attributions, and copyleft obligations remain preserved.",
                             style = MaterialTheme.typography.bodySmall,
                             color = VansycColors.SilverMist,
                             lineHeight = 19.sp,
@@ -295,7 +287,7 @@ fun AndroidAboutScreen(
                                 modifier = Modifier.weight(1f),
                             )
                             VansycGlassPillButton(
-                                label = "Metrolist Source",
+                                label = "Original Project",
                                 icon = MetrolistIcons.Outlined.Info,
                                 testTagName = "about_upstream_link",
                                 onClick = { runCatching { uriHandler.openUri("https://github.com/MetrolistGroup/Metrolist") } },
@@ -310,16 +302,16 @@ fun AndroidAboutScreen(
                     VansycGlassCard(modifier = Modifier.fillMaxWidth(), level = VansycGlassLevel.FROSTED) {
                         VansycSectionHeader(
                             title = "Third-Party Acknowledgements",
-                            subtitle = "Core open-source technologies powering playback, segmentation & UI",
+                            subtitle = "Open-source libraries used in this application",
                         )
                         Spacer(Modifier.height(10.dp))
                         val libs =
                             listOf(
-                                "AndroidX Media3 & ExoPlayer" to "Apache-2.0 — Playback & MediaSession",
-                                "Jetpack Compose & Material 3" to "Apache-2.0 — Modern UI & Fluid Motion",
-                                "Google ML Kit Subject Segmentation" to "On-device foreground extraction for Posterr 2.0",
-                                "Koin, Coil 3, Ktor & Room" to "Open-source DI, networking, image caching & local storage",
-                                "libopus (Xiph.Org)" to "BSD-3-Clause — High-efficiency Opus audio decoding",
+                                "AndroidX Media3 & ExoPlayer" to "Apache-2.0 — Audio playback & MediaSession",
+                                "Jetpack Compose & Material 3" to "Apache-2.0 — UI toolkit & animations",
+                                "Google ML Kit Subject Segmentation" to "Foreground mask extraction for Posterr",
+                                "Koin, Coil 3, Ktor & Room" to "Dependency injection, networking, imaging & local storage",
+                                "libopus (Xiph.Org)" to "BSD-3-Clause — Opus audio decoding",
                             )
                         libs.forEachIndexed { index, (name, desc) ->
                             Column(

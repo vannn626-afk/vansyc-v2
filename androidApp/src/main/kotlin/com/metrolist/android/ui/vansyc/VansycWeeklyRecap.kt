@@ -11,7 +11,6 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
@@ -19,16 +18,16 @@ import android.graphics.Typeface
 import android.text.TextPaint
 import android.text.TextUtils
 import android.widget.Toast
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -36,7 +35,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -62,7 +62,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color as ComposeColor
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -93,7 +93,54 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
-import kotlin.math.roundToInt
+import androidx.compose.ui.graphics.Color as ComposeColor
+
+enum class RecapStoryTheme(
+    val label: String,
+    val bgTop: ComposeColor,
+    val bgBottom: ComposeColor,
+    val bgTopArgb: Int,
+    val bgBottomArgb: Int,
+) {
+    OBSIDIAN_GLASS(
+        "Obsidian Glass",
+        ComposeColor(0xFF0C101A),
+        ComposeColor(0xFF08090C),
+        Color.rgb(12, 16, 26),
+        Color.rgb(8, 9, 12),
+    ),
+    CRYSTAL_BLUE(
+        "Crystal Blue",
+        ComposeColor(0xFF0F2552),
+        ComposeColor(0xFF070C18),
+        Color.rgb(15, 37, 82),
+        Color.rgb(7, 12, 24),
+    ),
+    AURORA_FROST(
+        "Aurora Frost",
+        ComposeColor(0xFF1D1538),
+        ComposeColor(0xFF081420),
+        Color.rgb(29, 21, 56),
+        Color.rgb(8, 20, 32),
+    ),
+    PURE_MINIMAL(
+        "Pure Minimal",
+        ComposeColor(0xFF121318),
+        ComposeColor(0xFF060709),
+        Color.rgb(18, 19, 24),
+        Color.rgb(6, 7, 9),
+    ),
+}
+
+private val RECAP_ACCENT_SWATCHES =
+    listOf(
+        ComposeColor(0xFF3B82F6) to Color.rgb(59, 130, 246),
+        ComposeColor(0xFF38BDF8) to Color.rgb(56, 189, 248),
+        ComposeColor(0xFFA78BFA) to Color.rgb(167, 139, 250),
+        ComposeColor(0xFFF43F5E) to Color.rgb(244, 63, 94),
+        ComposeColor(0xFFF59E0B) to Color.rgb(245, 158, 11),
+        ComposeColor(0xFFFFFFFF) to Color.WHITE,
+    )
 
 data class VansycWeeklyDayStat(
     val dayLabel: String,
@@ -186,7 +233,6 @@ object VansycWeeklyRecapCalculator {
                     .forEach { uniqueArtists.add(it) }
             }
 
-            // Fallback total time from song stats if recent events lack explicit playTimeMs
             if (totalMs == 0L && topSongs.isNotEmpty()) {
                 totalMs = topSongs.sumOf { it.totalPlayTimeMs }
             }
@@ -209,8 +255,6 @@ object VansycWeeklyRecapCalculator {
                     )
                 }
 
-            val hasReal = recent.isNotEmpty() || topSongs.isNotEmpty()
-
             VansycWeeklyRecapData(
                 weekRangeLabel = rangeLabel,
                 totalListenMs = totalMs,
@@ -222,7 +266,7 @@ object VansycWeeklyRecapCalculator {
                 topAlbumPlays = topAlbumEntry?.value ?: (topSongs.firstOrNull()?.playCount ?: 0),
                 dailyStats = dailyList,
                 peakTimeLabel = peakLabel,
-                hasRealData = hasReal,
+                hasRealData = recent.isNotEmpty() || topSongs.isNotEmpty(),
             )
         }
 }
@@ -231,8 +275,8 @@ object VansycRecapStoryCardRenderer {
     suspend fun renderStoryBitmap(
         context: Context,
         recap: VansycWeeklyRecapData,
+        theme: RecapStoryTheme,
         accentArgb: Int,
-        softAccentArgb: Int,
         showTime: Boolean,
         showTopSong: Boolean,
         showTopArtist: Boolean,
@@ -244,7 +288,6 @@ object VansycRecapStoryCardRenderer {
             val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bmp)
 
-            // Obsidian deep base
             val bgPaint =
                 Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     shader =
@@ -253,283 +296,197 @@ object VansycRecapStoryCardRenderer {
                             0f,
                             w.toFloat(),
                             h.toFloat(),
-                            intArrayOf(Color.rgb(12, 16, 26), Color.rgb(8, 9, 12), Color.rgb(10, 18, 34)),
-                            floatArrayOf(0f, 0.55f, 1f),
+                            intArrayOf(theme.bgTopArgb, theme.bgBottomArgb),
+                            floatArrayOf(0f, 1f),
                             Shader.TileMode.CLAMP,
                         )
                 }
             canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), bgPaint)
 
-            // Ambient liquid glow orbs
-            val orb1 =
+            val bloom =
                 Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     shader =
                         RadialGradient(
-                            w * 0.18f,
-                            h * 0.16f,
-                            w * 0.65f,
+                            w * 0.25f,
+                            h * 0.2f,
+                            w * 0.7f,
                             (accentArgb and 0x00FFFFFF) or (95 shl 24),
                             Color.TRANSPARENT,
                             Shader.TileMode.CLAMP,
                         )
                 }
-            canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), orb1)
+            canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), bloom)
 
-            val orb2 =
+            val headerPaint =
                 Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    shader =
-                        RadialGradient(
-                            w * 0.86f,
-                            h * 0.78f,
-                            w * 0.60f,
-                            (softAccentArgb and 0x00FFFFFF) or (75 shl 24),
-                            Color.TRANSPARENT,
-                            Shader.TileMode.CLAMP,
-                        )
-                }
-            canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), orb2)
-
-            // Load artwork bitmap if available
-            val artUrl = recap.topSong?.thumbnailUrl ?: recap.topArtist?.thumbnailUrl
-            val artBitmap =
-                if (!artUrl.isNullOrBlank()) {
-                    runCatching {
-                        val req =
-                            ImageRequest
-                                .Builder(context)
-                                .data(artUrl)
-                                .size(480, 480)
-                                .allowHardware(false)
-                                .build()
-                        val res = SingletonImageLoader.get(context).execute(req)
-                        (res as? SuccessResult)?.image?.toBitmap()
-                    }.getOrNull()
-                } else {
-                    null
-                }
-
-            // Header
-            val labelPaint =
-                Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = softAccentArgb
-                    textSize = 30f
-                    letterSpacing = 0.24f
+                    color = accentArgb
+                    textSize = 36f
+                    letterSpacing = 0.22f
                     typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                    textAlign = Paint.Align.CENTER
                 }
-            canvas.drawText("VANSYC WEEKLY RECAP", 84f, 176f, labelPaint)
-
-            val titlePaint =
-                Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = Color.WHITE
-                    textSize = 78f
-                    typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-                }
-            canvas.drawText("Your Week in Sound", 84f, 266f, titlePaint)
+            canvas.drawText("VANSYC WEEKLY RECAP", w * 0.5f, 165f, headerPaint)
 
             val subPaint =
                 Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = Color.rgb(191, 197, 209)
                     textSize = 34f
+                    textAlign = Paint.Align.CENTER
                 }
-            canvas.drawText(recap.weekRangeLabel, 84f, 322f, subPaint)
+            canvas.drawText(recap.weekRangeLabel, w * 0.5f, 222f, subPaint)
 
-            // Main Liquid Glass Panel
-            val cardRect = RectF(72f, 390f, w - 72f, 1650f)
-            val cardPaint =
-                Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    shader =
-                        LinearGradient(
-                            cardRect.left,
-                            cardRect.top,
-                            cardRect.right,
-                            cardRect.bottom,
-                            Color.argb(215, 31, 35, 45),
-                            Color.argb(225, 13, 15, 22),
-                            Shader.TileMode.CLAMP,
-                        )
-                }
-            canvas.drawRoundRect(cardRect, 56f, 56f, cardPaint)
+            var cursorY = 310f
+            val cardLeft = 84f
+            val cardRight = w - 84f
 
-            val borderPaint =
-                Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    style = Paint.Style.STROKE
-                    strokeWidth = 3f
-                    shader =
-                        LinearGradient(
-                            cardRect.left,
-                            cardRect.top,
-                            cardRect.right,
-                            cardRect.bottom,
-                            intArrayOf(
-                                Color.argb(120, 255, 255, 255),
-                                (softAccentArgb and 0x00FFFFFF) or (150 shl 24),
-                                Color.argb(40, 255, 255, 255),
-                            ),
-                            floatArrayOf(0f, 0.5f, 1f),
-                            Shader.TileMode.CLAMP,
-                        )
-                }
-            canvas.drawRoundRect(cardRect, 56f, 56f, borderPaint)
-
-            var cursorY = 470f
-            val innerLeft = 128f
-            val innerRight = w - 128f
-
-            if (artBitmap != null) {
-                val artSize = 310f
-                val artLeft = (w - artSize) * 0.5f
-                val artRect = RectF(artLeft, cursorY, artLeft + artSize, cursorY + artSize)
-                val clipPath = Path().apply { addRoundRect(artRect, 40f, 40f, Path.Direction.CW) }
-                canvas.save()
-                canvas.clipPath(clipPath)
-                canvas.drawBitmap(artBitmap, null, artRect, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
-                canvas.restore()
-                cursorY += artSize + 62f
-            } else {
-                cursorY += 36f
+            fun drawGlassSection(
+                top: Float,
+                height: Float,
+            ): RectF {
+                val r = RectF(cardLeft, top, cardRight, top + height)
+                val p =
+                    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        shader =
+                            LinearGradient(
+                                r.left,
+                                r.top,
+                                r.right,
+                                r.bottom,
+                                Color.argb(190, 30, 34, 46),
+                                Color.argb(215, 11, 13, 20),
+                                Shader.TileMode.CLAMP,
+                            )
+                    }
+                val b =
+                    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        style = Paint.Style.STROKE
+                        strokeWidth = 3f
+                        color = Color.argb(95, 255, 255, 255)
+                    }
+                canvas.drawRoundRect(r, 42f, 42f, p)
+                canvas.drawRoundRect(r, 42f, 42f, b)
+                return r
             }
 
+            val labelP =
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = accentArgb
+                    textSize = 28f
+                    letterSpacing = 0.16f
+                    typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                }
+            val titleP =
+                TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.WHITE
+                    textSize = 54f
+                    typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                }
+            val bodyP =
+                TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.rgb(191, 197, 209)
+                    textSize = 34f
+                }
+
             if (showTime) {
-                drawStatBlock(
-                    canvas = canvas,
-                    left = innerLeft,
-                    right = innerRight,
-                    top = cursorY,
-                    label = "TOTAL LISTENING TIME",
-                    value = formatRecapDuration(recap.totalListenMs),
-                    detail = "${recap.tracksPlayed} tracks • ${recap.uniqueArtistsCount} artists",
-                    accentArgb = softAccentArgb,
-                )
-                cursorY += 196f
+                val r = drawGlassSection(cursorY, 270f)
+                val mins = (recap.totalListenMs / 60_000L).toInt()
+                val timeLabel = if (mins >= 60) "${mins / 60}h ${mins % 60}m" else "${mins}m"
+                canvas.drawText("TOTAL LISTENING", r.left + 44f, r.top + 74f, labelP)
+                canvas.drawText(timeLabel, r.left + 44f, r.top + 162f, titleP)
+                canvas.drawText("${recap.tracksPlayed} tracks • ${recap.uniqueArtistsCount} artists", r.left + 44f, r.top + 220f, bodyP)
+                cursorY = r.bottom + 36f
             }
 
             if (showTopSong && recap.topSong != null) {
-                drawStatBlock(
-                    canvas = canvas,
-                    left = innerLeft,
-                    right = innerRight,
-                    top = cursorY,
-                    label = "TOP SONG",
-                    value = recap.topSong.title,
-                    detail = "${recap.topSong.artists} • ${recap.topSong.playCount} plays",
-                    accentArgb = softAccentArgb,
+                val song = recap.topSong
+                val r = drawGlassSection(cursorY, 290f)
+                val artBmp =
+                    song.thumbnailUrl?.let { url ->
+                        runCatching {
+                            val req = ImageRequest.Builder(context).data(url).size(240, 240).allowHardware(false).build()
+                            (SingletonImageLoader.get(context).execute(req) as? SuccessResult)?.image?.toBitmap()
+                        }.getOrNull()
+                    }
+                val textStart =
+                    if (artBmp != null) {
+                        val artRect = RectF(r.left + 38f, r.top + 52f, r.left + 224f, r.top + 238f)
+                        canvas.drawBitmap(artBmp, null, artRect, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+                        r.left + 260f
+                    } else {
+                        r.left + 44f
+                    }
+                val maxW = r.right - textStart - 36f
+                canvas.drawText("TOP TRACK", textStart, r.top + 88f, labelP)
+                canvas.drawText(TextUtils.ellipsize(song.title, titleP, maxW, TextUtils.TruncateAt.END).toString(), textStart, r.top + 162f, titleP)
+                canvas.drawText(
+                    TextUtils.ellipsize("${song.artists} • ${song.playCount} plays", bodyP, maxW, TextUtils.TruncateAt.END).toString(),
+                    textStart,
+                    r.top + 218f,
+                    bodyP,
                 )
-                cursorY += 196f
+                cursorY = r.bottom + 36f
             }
 
             if (showTopArtist && recap.topArtist != null) {
-                drawStatBlock(
-                    canvas = canvas,
-                    left = innerLeft,
-                    right = innerRight,
-                    top = cursorY,
-                    label = "TOP ARTIST",
-                    value = recap.topArtist.name,
-                    detail = "${recap.topArtist.playCount} plays this week",
-                    accentArgb = softAccentArgb,
+                val artist = recap.topArtist
+                val r = drawGlassSection(cursorY, 240f)
+                canvas.drawText("TOP ARTIST", r.left + 44f, r.top + 74f, labelP)
+                canvas.drawText(
+                    TextUtils.ellipsize(artist.name, titleP, r.width() - 88f, TextUtils.TruncateAt.END).toString(),
+                    r.left + 44f,
+                    r.top + 150f,
+                    titleP,
                 )
-                cursorY += 196f
+                canvas.drawText("${artist.playCount} plays this week", r.left + 44f, r.top + 204f, bodyP)
+                cursorY = r.bottom + 36f
             }
 
             if (showRhythm) {
-                drawStatBlock(
-                    canvas = canvas,
-                    left = innerLeft,
-                    right = innerRight,
-                    top = cursorY,
-                    label = "LISTENING RHYTHM",
-                    value = recap.peakTimeLabel,
-                    detail = recap.topAlbumName?.let { "Top Album: $it" } ?: "Real local listening history",
-                    accentArgb = softAccentArgb,
-                )
+                val r = drawGlassSection(cursorY, 230f)
+                canvas.drawText("LISTENING RHYTHM", r.left + 44f, r.top + 74f, labelP)
+                canvas.drawText(recap.peakTimeLabel, r.left + 44f, r.top + 150f, titleP)
+                canvas.drawText(recap.topAlbumName?.let { "Top Album: $it" } ?: "Real local play history", r.left + 44f, r.top + 202f, bodyP)
             }
 
-            // Footer branding
             val footerPaint =
                 Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = Color.WHITE
-                    textSize = 36f
-                    letterSpacing = 0.28f
-                    textAlign = Paint.Align.CENTER
+                    color = Color.argb(175, 255, 255, 255)
+                    textSize = 32f
+                    letterSpacing = 0.22f
                     typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-                }
-            canvas.drawText("VANSYC", w * 0.5f, 1780f, footerPaint)
-
-            val studioPaint =
-                Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = Color.rgb(191, 197, 209)
-                    textSize = 26f
                     textAlign = Paint.Align.CENTER
                 }
-            canvas.drawText("Leovan Studio • Liquid Glass Music", w * 0.5f, 1826f, studioPaint)
-
+            canvas.drawText("VANSYC • LEOVAN STUDIO", w * 0.5f, h - 108f, footerPaint)
             bmp
         }
-
-    private fun drawStatBlock(
-        canvas: Canvas,
-        left: Float,
-        right: Float,
-        top: Float,
-        label: String,
-        value: String,
-        detail: String,
-        accentArgb: Int,
-    ) {
-        val box = RectF(left, top, right, top + 168f)
-        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(28, 255, 255, 255) }
-        canvas.drawRoundRect(box, 28f, 28f, fill)
-
-        val lPaint =
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = accentArgb
-                textSize = 24f
-                letterSpacing = 0.16f
-                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-            }
-        canvas.drawText(label, left + 30f, top + 46f, lPaint)
-
-        val maxW = (right - left) - 60f
-        val vPaint =
-            TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.WHITE
-                textSize = 44f
-                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-            }
-        val ellipsizedVal = TextUtils.ellipsize(value, vPaint, maxW, TextUtils.TruncateAt.END).toString()
-        canvas.drawText(ellipsizedVal, left + 30f, top + 104f, vPaint)
-
-        val dPaint =
-            TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.rgb(191, 197, 209)
-                textSize = 26f
-            }
-        val ellipsizedDetail = TextUtils.ellipsize(detail, dPaint, maxW, TextUtils.TruncateAt.END).toString()
-        canvas.drawText(ellipsizedDetail, left + 30f, top + 144f, dPaint)
-    }
 }
 
+/**
+ * VANSYC Weekly Recap 3.0:
+ * Swipeable full-screen HorizontalPager stories, 4 story themes, custom accent colors,
+ * stat visibility toggles, and real 9:16 PNG export & share.
+ */
 @Composable
 fun VansycWeeklyRecapDialog(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val database: MusicDatabase = koinInject()
     val repository = remember(database) { PlayHistoryRepository(database, database.dao()) }
-    val studio = rememberVansycStudioConfig()
-    val accent = studio.accentPreset.primaryColor
-    val softAccent = studio.accentPreset.softColor
-    val scope = rememberCoroutineScope()
 
     var recap by remember { mutableStateOf<VansycWeeklyRecapData?>(null) }
-    var slideIndex by remember { mutableIntStateOf(0) }
+    var selectedTheme by remember { mutableStateOf(RecapStoryTheme.OBSIDIAN_GLASS) }
+    var selectedAccentIdx by remember { mutableIntStateOf(0) }
+    var showTime by remember { mutableStateOf(true) }
+    var showTopSong by remember { mutableStateOf(true) }
+    var showTopArtist by remember { mutableStateOf(true) }
+    var showRhythm by remember { mutableStateOf(true) }
     var isExporting by remember { mutableStateOf(false) }
 
-    // Customizable stats toggles for Story Card export
-    var includeTime by remember { mutableStateOf(true) }
-    var includeTopSong by remember { mutableStateOf(true) }
-    var includeTopArtist by remember { mutableStateOf(true) }
-    var includeRhythm by remember { mutableStateOf(true) }
+    val activeAccent = RECAP_ACCENT_SWATCHES[selectedAccentIdx].first
+    val activeAccentArgb = RECAP_ACCENT_SWATCHES[selectedAccentIdx].second
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { 5 })
 
     LaunchedEffect(repository) {
         recap = VansycWeeklyRecapCalculator.compute(repository)
@@ -539,230 +496,177 @@ fun VansycWeeklyRecapDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        VansycAmbientBackdrop(
-            modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
-            accent = accent,
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .background(Brush.verticalGradient(listOf(selectedTheme.bgTop, selectedTheme.bgBottom)))
+                    .statusBarsPadding()
+                    .navigationBarsPadding(),
         ) {
-            val data = recap
-            if (data == null) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = softAccent)
-                }
-            } else if (!data.hasRealData) {
-                Column(
-                    modifier = Modifier.fillMaxSize().padding(24.dp),
-                    verticalArrangement = Arrangement.SpaceBetween,
+            Column(
+                modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                // Top Story Progress Bars
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+                    repeat(5) { idx ->
+                        val active = idx <= pagerState.currentPage
+                        Box(
+                            modifier =
+                                Modifier
+                                    .weight(1f)
+                                    .height(3.5.dp)
+                                    .clip(CircleShape)
+                                    .background(if (active) activeAccent else ComposeColor.White.copy(alpha = 0.22f))
+                                    .clickable { scope.launch { pagerState.animateScrollToPage(idx) } },
+                        )
+                    }
+                }
+
+                // Header Row
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column {
                         Text(
-                            text = "VANSYC WEEKLY RECAP",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = softAccent,
+                            text = "WEEKLY RECAP 3.0",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = activeAccent,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.6.sp,
                         )
-                        IconButton(onClick = onDismiss, modifier = Modifier.testTag("recap_close_empty")) {
-                            Icon(MetrolistIcons.Outlined.Close, contentDescription = "Close", tint = VansycColors.PureWhite)
-                        }
+                        Text(
+                            text = recap?.weekRangeLabel ?: "Calculating week...",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = VansycColors.PureWhite,
+                            fontWeight = FontWeight.Bold,
+                        )
                     }
-
-                    VansycGlassCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        level = VansycGlassLevel.FLOATING,
-                        contentPadding = 24.dp,
-                    ) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Icon(
-                                imageVector = MetrolistIcons.Outlined.SsidChart,
-                                contentDescription = "No Recap Data Yet",
-                                tint = softAccent,
-                                modifier = Modifier.size(52.dp),
-                            )
-                            Text(
-                                text = "Not Enough Listening Data Yet",
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = VansycColors.PureWhite,
-                                textAlign = TextAlign.Center,
-                            )
-                            Text(
-                                text = "Listen to songs across the week and Vansyc will automatically craft your real 7-day music story and shareable 9:16 recap card. No fake stats are ever generated.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = VansycColors.SilverMist,
-                                textAlign = TextAlign.Center,
-                            )
-                        }
-                    }
-
-                    Button(
-                        onClick = onDismiss,
-                        colors = ButtonDefaults.buttonColors(containerColor = accent),
-                        shape = RoundedCornerShape(18.dp),
-                        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 52.dp),
-                    ) {
-                        Text("Back to Listening", color = VansycColors.PureWhite, fontWeight = FontWeight.SemiBold)
+                    IconButton(onClick = onDismiss, modifier = Modifier.testTag("recap_close_button")) {
+                        Icon(
+                            imageVector = MetrolistIcons.Outlined.Close,
+                            contentDescription = "Close Weekly Recap",
+                            tint = VansycColors.PureWhite,
+                        )
                     }
                 }
-            } else {
-                val totalSlides = 5
-                Column(
-                    modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    // Story Progress Bars
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        repeat(totalSlides) { idx ->
-                            Box(
-                                modifier =
-                                    Modifier
-                                        .weight(1f)
-                                        .height(4.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            if (idx <= slideIndex) softAccent else VansycColors.PureWhite.copy(alpha = 0.22f),
-                                        ),
-                            )
+
+                val data = recap
+                if (data == null) {
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = activeAccent)
+                    }
+                } else {
+                    // Swipeable 5-Slide Story Pager
+                    HorizontalPager(
+                        state = pagerState,
+                        modifier = Modifier.weight(1f).fillMaxWidth().testTag("recap_story_pager"),
+                    ) { page ->
+                        when (page) {
+                            0 -> RecapOverviewSlide(data, activeAccent)
+                            1 -> RecapTopSongSlide(data, activeAccent)
+                            2 -> RecapTopArtistSlide(data, activeAccent)
+                            3 -> RecapRhythmSlide(data, activeAccent)
+                            else ->
+                                RecapCustomizeExportSlide(
+                                    data = data,
+                                    selectedTheme = selectedTheme,
+                                    selectedAccentIdx = selectedAccentIdx,
+                                    showTime = showTime,
+                                    showTopSong = showTopSong,
+                                    showTopArtist = showTopArtist,
+                                    showRhythm = showRhythm,
+                                    isExporting = isExporting,
+                                    onSelectTheme = { selectedTheme = it },
+                                    onSelectAccent = { selectedAccentIdx = it },
+                                    onToggleTime = { showTime = !showTime },
+                                    onToggleTopSong = { showTopSong = !showTopSong },
+                                    onToggleTopArtist = { showTopArtist = !showTopArtist },
+                                    onToggleRhythm = { showRhythm = !showRhythm },
+                                    onShare = {
+                                        scope.launch {
+                                            isExporting = true
+                                            runCatching {
+                                                val bmp =
+                                                    VansycRecapStoryCardRenderer.renderStoryBitmap(
+                                                        context = context,
+                                                        recap = data,
+                                                        theme = selectedTheme,
+                                                        accentArgb = activeAccentArgb,
+                                                        showTime = showTime,
+                                                        showTopSong = showTopSong,
+                                                        showTopArtist = showTopArtist,
+                                                        showRhythm = showRhythm,
+                                                    )
+                                                PosterrCompositor.sharePoster(context, bmp)
+                                            }
+                                            isExporting = false
+                                        }
+                                    },
+                                    onSave = {
+                                        scope.launch {
+                                            isExporting = true
+                                            runCatching {
+                                                val bmp =
+                                                    VansycRecapStoryCardRenderer.renderStoryBitmap(
+                                                        context = context,
+                                                        recap = data,
+                                                        theme = selectedTheme,
+                                                        accentArgb = activeAccentArgb,
+                                                        showTime = showTime,
+                                                        showTopSong = showTopSong,
+                                                        showTopArtist = showTopArtist,
+                                                        showRhythm = showRhythm,
+                                                    )
+                                                PosterrCompositor.saveToGallery(context, bmp, "VANSYC_Recap_${System.currentTimeMillis()}.png")
+                                                Toast.makeText(context, "Saved 9:16 Weekly Recap to Gallery", Toast.LENGTH_SHORT).show()
+                                            }
+                                            isExporting = false
+                                        }
+                                    },
+                                )
                         }
                     }
 
-                    // Header row
+                    // Bottom Pager Navigation Bar
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Column {
-                            Text(
-                                text = "VANSYC WEEKLY RECAP",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = softAccent,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 1.6.sp,
-                            )
-                            Text(
-                                text = data.weekRangeLabel,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = VansycColors.SilverMist,
-                            )
-                        }
-                        IconButton(onClick = onDismiss, modifier = Modifier.testTag("recap_close_button")) {
-                            Icon(MetrolistIcons.Outlined.Close, contentDescription = "Close Recap", tint = VansycColors.PureWhite)
-                        }
-                    }
-
-                    // Slide Body
-                    Box(
-                        modifier = Modifier.fillMaxWidth().weight(1f),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        AnimatedContent(targetState = slideIndex, label = "recap_slide") { current ->
-                            when (current) {
-                                0 -> RecapOverviewSlide(data, softAccent)
-                                1 -> RecapTopSongSlide(data, softAccent)
-                                2 -> RecapTopArtistAlbumSlide(data, softAccent)
-                                3 -> RecapDailyRhythmSlide(data, accent, softAccent)
-                                else ->
-                                    RecapShareBuilderSlide(
-                                        data = data,
-                                        accent = accent,
-                                        softAccent = softAccent,
-                                        includeTime = includeTime,
-                                        includeTopSong = includeTopSong,
-                                        includeTopArtist = includeTopArtist,
-                                        includeRhythm = includeRhythm,
-                                        isExporting = isExporting,
-                                        onToggleTime = { includeTime = !includeTime },
-                                        onToggleTopSong = { includeTopSong = !includeTopSong },
-                                        onToggleTopArtist = { includeTopArtist = !includeTopArtist },
-                                        onToggleRhythm = { includeRhythm = !includeRhythm },
-                                        onSavePng = {
-                                            scope.launch {
-                                                isExporting = true
-                                                val savedUri =
-                                                    runCatching {
-                                                        val bmp =
-                                                            VansycRecapStoryCardRenderer.renderStoryBitmap(
-                                                                context = context,
-                                                                recap = data,
-                                                                accentArgb = studio.accentPreset.primaryArgb,
-                                                                softAccentArgb = studio.accentPreset.softArgb,
-                                                                showTime = includeTime,
-                                                                showTopSong = includeTopSong,
-                                                                showTopArtist = includeTopArtist,
-                                                                showRhythm = includeRhythm,
-                                                            )
-                                                        PosterrCompositor.saveToGallery(
-                                                            context = context,
-                                                            bitmap = bmp,
-                                                            filename = "VANSYC_WeeklyRecap_${System.currentTimeMillis()}.png",
-                                                        )
-                                                    }.getOrNull()
-                                                isExporting = false
-                                                Toast.makeText(
-                                                    context,
-                                                    if (savedUri != null) "Saved 9:16 Weekly Recap to Pictures/VANSYC" else "Could not save recap card",
-                                                    Toast.LENGTH_SHORT,
-                                                ).show()
-                                            }
-                                        },
-                                        onSharePng = {
-                                            scope.launch {
-                                                isExporting = true
-                                                runCatching {
-                                                    val bmp =
-                                                        VansycRecapStoryCardRenderer.renderStoryBitmap(
-                                                            context = context,
-                                                            recap = data,
-                                                            accentArgb = studio.accentPreset.primaryArgb,
-                                                            softAccentArgb = studio.accentPreset.softArgb,
-                                                            showTime = includeTime,
-                                                            showTopSong = includeTopSong,
-                                                            showTopArtist = includeTopArtist,
-                                                            showRhythm = includeRhythm,
-                                                        )
-                                                    PosterrCompositor.sharePoster(context, bmp)
-                                                }
-                                                isExporting = false
-                                            }
-                                        },
-                                    )
-                            }
-                        }
-                    }
-
-                    // Bottom Story Navigation
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
                         OutlinedButton(
-                            onClick = { if (slideIndex > 0) slideIndex-- else onDismiss() },
-                            shape = RoundedCornerShape(18.dp),
-                            modifier = Modifier.weight(1f).defaultMinSize(minHeight = 50.dp).testTag("recap_prev_slide"),
+                            enabled = pagerState.currentPage > 0,
+                            onClick = { scope.launch { pagerState.animateScrollToPage((pagerState.currentPage - 1).coerceAtLeast(0)) } },
+                            shape = RoundedCornerShape(14.dp),
                         ) {
-                            Text(if (slideIndex == 0) "Close" else "Previous", color = VansycColors.SilverMist)
+                            Text("Previous", color = VansycColors.PureWhite)
                         }
+                        Text(
+                            text = "${pagerState.currentPage + 1} / 5 • Swipe",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = VansycColors.SilverMist,
+                        )
                         Button(
-                            onClick = { if (slideIndex < totalSlides - 1) slideIndex++ else onDismiss() },
-                            colors = ButtonDefaults.buttonColors(containerColor = accent),
-                            shape = RoundedCornerShape(18.dp),
-                            modifier = Modifier.weight(1f).defaultMinSize(minHeight = 50.dp).testTag("recap_next_slide"),
+                            onClick = {
+                                if (pagerState.currentPage < 4) {
+                                    scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
+                                } else {
+                                    onDismiss()
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = activeAccent),
+                            shape = RoundedCornerShape(14.dp),
                         ) {
                             Text(
-                                text = if (slideIndex < totalSlides - 1) "Next" else "Done",
-                                color = VansycColors.PureWhite,
-                                fontWeight = FontWeight.SemiBold,
+                                text = if (pagerState.currentPage < 4) "Next" else "Done",
+                                color = if (activeAccent == ComposeColor.White) VansycColors.ObsidianBlack else VansycColors.PureWhite,
+                                fontWeight = FontWeight.Bold,
                             )
                         }
                     }
@@ -775,37 +679,21 @@ fun VansycWeeklyRecapDialog(
 @Composable
 private fun RecapOverviewSlide(
     data: VansycWeeklyRecapData,
-    softAccent: ComposeColor,
+    accent: ComposeColor,
 ) {
-    VansycGlassCard(
-        modifier = Modifier.fillMaxWidth(),
-        level = VansycGlassLevel.HIGHLIGHTED,
-        contentPadding = 24.dp,
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            VansycLogoMark(modifier = Modifier.size(44.dp), tint = softAccent)
-            Text(
-                text = "Your Listening Total",
-                style = MaterialTheme.typography.titleMedium,
-                color = VansycColors.SilverMist,
-            )
-            Text(
-                text = formatRecapDuration(data.totalListenMs),
-                style = MaterialTheme.typography.displaySmall,
-                fontWeight = FontWeight.Black,
-                color = VansycColors.PureWhite,
-            )
-            VansycAmbientDivider()
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                RecapMetricPill("Tracks Played", data.tracksPlayed.toString(), softAccent)
-                RecapMetricPill("Artists", data.uniqueArtistsCount.toString(), softAccent)
-                RecapMetricPill("Peak Vibe", data.peakTimeLabel.substringBefore(" "), softAccent)
+    val totalMins = (data.totalListenMs / 60_000L).toInt()
+    val formatted = if (totalMins >= 60) "${totalMins / 60}h ${totalMins % 60}m" else "${totalMins}m"
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        VansycGlassCard(modifier = Modifier.fillMaxWidth(), level = VansycGlassLevel.HIGHLIGHTED, contentPadding = 24.dp) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("YOUR SOUND THIS WEEK", style = MaterialTheme.typography.labelSmall, color = accent, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp)
+                Text(formatted, style = MaterialTheme.typography.displayLarge, color = VansycColors.PureWhite, fontWeight = FontWeight.ExtraBold)
+                Text(
+                    text = if (data.hasRealData) "${data.tracksPlayed} tracks across ${data.uniqueArtistsCount} artists" else "Listen to music in VANSYC to build your weekly listening recap.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = VansycColors.SilverMist,
+                    textAlign = TextAlign.Center,
+                )
             }
         }
     }
@@ -814,124 +702,52 @@ private fun RecapOverviewSlide(
 @Composable
 private fun RecapTopSongSlide(
     data: VansycWeeklyRecapData,
-    softAccent: ComposeColor,
+    accent: ComposeColor,
 ) {
     val song = data.topSong
-    VansycGlassCard(
-        modifier = Modifier.fillMaxWidth(),
-        level = VansycGlassLevel.FLOATING,
-        contentPadding = 24.dp,
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Text(
-                text = "MOST PLAYED TRACK",
-                style = MaterialTheme.typography.labelMedium,
-                color = softAccent,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.6.sp,
-            )
-            if (song != null) {
-                AsyncImage(
-                    url = song.thumbnailUrl,
-                    contentDescription = song.title,
-                    modifier = Modifier.size(164.dp).clip(RoundedCornerShape(26.dp)),
-                )
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        VansycGlassCard(modifier = Modifier.fillMaxWidth(), level = VansycGlassLevel.HIGHLIGHTED, contentPadding = 24.dp) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text("MOST PLAYED TRACK", style = MaterialTheme.typography.labelSmall, color = accent, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp)
+                if (song != null) {
+                    AsyncImage(
+                        url = song.thumbnailUrl,
+                        contentDescription = song.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(180.dp).clip(RoundedCornerShape(24.dp)),
+                    )
+                    Text(song.title, style = MaterialTheme.typography.headlineSmall, color = VansycColors.PureWhite, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text("${song.artists} • ${song.playCount} plays", style = MaterialTheme.typography.bodyMedium, color = VansycColors.SilverMist, textAlign = TextAlign.Center)
+                } else {
+                    Text("No top track recorded yet this week.", style = MaterialTheme.typography.bodyMedium, color = VansycColors.SilverMist, textAlign = TextAlign.Center)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecapTopArtistSlide(
+    data: VansycWeeklyRecapData,
+    accent: ComposeColor,
+) {
+    val artist = data.topArtist
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        VansycGlassCard(modifier = Modifier.fillMaxWidth(), level = VansycGlassLevel.HIGHLIGHTED, contentPadding = 24.dp) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("TOP ARTIST OF THE WEEK", style = MaterialTheme.typography.labelSmall, color = accent, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp)
                 Text(
-                    text = song.title,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
+                    text = artist?.name ?: "No Artist Yet",
+                    style = MaterialTheme.typography.displaySmall,
                     color = VansycColors.PureWhite,
+                    fontWeight = FontWeight.ExtraBold,
                     textAlign = TextAlign.Center,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = song.artists,
-                    style = MaterialTheme.typography.bodyLarge,
+                    text = if (artist != null) "${artist.playCount} plays • Top album: ${data.topAlbumName ?: "Various"}" else "Play your favorite artists to unlock this slide.",
+                    style = MaterialTheme.typography.bodyMedium,
                     color = VansycColors.SilverMist,
                     textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = "${song.playCount} plays • ${formatRecapDuration(song.totalPlayTimeMs)}",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = softAccent,
-                )
-            } else {
-                Text("Play a few full tracks to highlight your #1 song.", color = VansycColors.SilverMist)
-            }
-        }
-    }
-}
-
-@Composable
-private fun RecapTopArtistAlbumSlide(
-    data: VansycWeeklyRecapData,
-    softAccent: ComposeColor,
-) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        VansycGlassCard(
-            modifier = Modifier.fillMaxWidth(),
-            level = VansycGlassLevel.HIGHLIGHTED,
-            contentPadding = 22.dp,
-        ) {
-            Text("TOP ARTIST", style = MaterialTheme.typography.labelSmall, color = softAccent, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-            Spacer(Modifier.height(10.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                AsyncImage(
-                    url = data.topArtist?.thumbnailUrl,
-                    contentDescription = data.topArtist?.name,
-                    modifier = Modifier.size(64.dp).clip(CircleShape),
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = data.topArtist?.name ?: "Exploring Artists",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = VansycColors.PureWhite,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = data.topArtist?.let { "${it.playCount} plays this week" } ?: "Keep listening to reveal your top artist",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = VansycColors.SilverMist,
-                    )
-                }
-            }
-        }
-
-        VansycGlassCard(
-            modifier = Modifier.fillMaxWidth(),
-            level = VansycGlassLevel.FROSTED,
-            contentPadding = 22.dp,
-        ) {
-            Text("TOP ALBUM", style = MaterialTheme.typography.labelSmall, color = softAccent, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = data.topAlbumName ?: "Singles & Mixes",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = VansycColors.PureWhite,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (data.topAlbumPlays > 0) {
-                Text(
-                    text = "${data.topAlbumPlays} tracks played",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = VansycColors.SilverMist,
                 )
             }
         }
@@ -939,58 +755,37 @@ private fun RecapTopArtistAlbumSlide(
 }
 
 @Composable
-private fun RecapDailyRhythmSlide(
+private fun RecapRhythmSlide(
     data: VansycWeeklyRecapData,
     accent: ComposeColor,
-    softAccent: ComposeColor,
 ) {
-    val maxMin = data.dailyStats.maxOfOrNull { it.minutes }?.coerceAtLeast(1) ?: 1
-    VansycGlassCard(
-        modifier = Modifier.fillMaxWidth(),
-        level = VansycGlassLevel.FLOATING,
-        contentPadding = 22.dp,
-    ) {
-        Text("DAILY RHYTHM", style = MaterialTheme.typography.labelSmall, color = softAccent, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = data.peakTimeLabel,
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-            color = VansycColors.PureWhite,
-        )
-        Spacer(Modifier.height(18.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth().height(150.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.Bottom,
-        ) {
-            data.dailyStats.forEach { day ->
-                val ratio = (day.minutes.toFloat() / maxMin.toFloat()).coerceIn(0.08f, 1f)
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Bottom,
-                    modifier = Modifier.fillMaxHeight(),
+    val maxMins = data.dailyStats.maxOfOrNull { it.minutes }?.coerceAtLeast(10) ?: 10
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        VansycGlassCard(modifier = Modifier.fillMaxWidth(), level = VansycGlassLevel.HIGHLIGHTED, contentPadding = 22.dp) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text("LISTENING RHYTHM", style = MaterialTheme.typography.labelSmall, color = accent, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp)
+                Text(data.peakTimeLabel, style = MaterialTheme.typography.headlineMedium, color = VansycColors.PureWhite, fontWeight = FontWeight.Bold)
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(130.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Bottom,
                 ) {
-                    Text(
-                        text = if (day.minutes > 0) "${day.minutes}m" else "",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = VansycColors.SilverMist,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Box(
-                        modifier =
-                            Modifier
-                                .width(24.dp)
-                                .height((104f * ratio).dp.coerceAtLeast(8.dp))
-                                .clip(RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp))
-                                .background(Brush.verticalGradient(listOf(softAccent, accent))),
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = day.dayLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = VansycColors.PureWhite,
-                    )
+                    data.dailyStats.forEach { day ->
+                        val frac = (day.minutes.toFloat() / maxMins.toFloat()).coerceIn(0.08f, 1f)
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+                            Text("${day.minutes}m", style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, color = VansycColors.SilverMist)
+                            Spacer(Modifier.height(4.dp))
+                            Box(
+                                modifier =
+                                    Modifier
+                                        .size(width = 18.dp, height = (84f * frac).dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(accent.copy(alpha = if (day.minutes > 0) 0.9f else 0.2f)),
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(day.dayLabel.take(3), style = MaterialTheme.typography.labelSmall, color = VansycColors.PureWhite)
+                        }
+                    }
                 }
             }
         }
@@ -998,114 +793,102 @@ private fun RecapDailyRhythmSlide(
 }
 
 @Composable
-private fun RecapShareBuilderSlide(
+private fun RecapCustomizeExportSlide(
     data: VansycWeeklyRecapData,
-    accent: ComposeColor,
-    softAccent: ComposeColor,
-    includeTime: Boolean,
-    includeTopSong: Boolean,
-    includeTopArtist: Boolean,
-    includeRhythm: Boolean,
+    selectedTheme: RecapStoryTheme,
+    selectedAccentIdx: Int,
+    showTime: Boolean,
+    showTopSong: Boolean,
+    showTopArtist: Boolean,
+    showRhythm: Boolean,
     isExporting: Boolean,
+    onSelectTheme: (RecapStoryTheme) -> Unit,
+    onSelectAccent: (Int) -> Unit,
     onToggleTime: () -> Unit,
     onToggleTopSong: () -> Unit,
     onToggleTopArtist: () -> Unit,
     onToggleRhythm: () -> Unit,
-    onSavePng: () -> Unit,
-    onSharePng: () -> Unit,
+    onShare: () -> Unit,
+    onSave: () -> Unit,
 ) {
+    val activeAccent = RECAP_ACCENT_SWATCHES[selectedAccentIdx].first
     Column(
-        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        VansycGlassCard(
-            modifier = Modifier.fillMaxWidth(),
-            level = VansycGlassLevel.HIGHLIGHTED,
-            contentPadding = 18.dp,
-        ) {
-            Text("STORY CARD 9:16 EXPORT", style = MaterialTheme.typography.labelSmall, color = softAccent, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = "Customize Your Recap Card",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = VansycColors.PureWhite,
-            )
-            Text(
-                text = "Exports crisp 1080×1920 Liquid Glass PNG ready for Instagram, WhatsApp & TikTok Stories.",
-                style = MaterialTheme.typography.bodySmall,
-                color = VansycColors.SilverMist,
-            )
-            Spacer(Modifier.height(12.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = includeTime, onClick = onToggleTime, label = { Text("Time") })
-                FilterChip(selected = includeTopSong, onClick = onToggleTopSong, label = { Text("Top Song") })
+        VansycGlassCard(modifier = Modifier.fillMaxWidth(), level = VansycGlassLevel.FLOATING, contentPadding = 16.dp) {
+            Text("STORY THEME", style = MaterialTheme.typography.labelSmall, color = activeAccent, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
+            Spacer(Modifier.height(8.dp))
+            Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                RecapStoryTheme.entries.forEach { theme ->
+                    FilterChip(
+                        selected = selectedTheme == theme,
+                        onClick = { onSelectTheme(theme) },
+                        label = { Text(theme.label) },
+                    )
+                }
             }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = includeTopArtist, onClick = onToggleTopArtist, label = { Text("Top Artist") })
-                FilterChip(selected = includeRhythm, onClick = onToggleRhythm, label = { Text("Rhythm") })
+            Spacer(Modifier.height(10.dp))
+            Text("ACCENT COLOR", style = MaterialTheme.typography.labelSmall, color = VansycColors.SilverMist, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                RECAP_ACCENT_SWATCHES.forEachIndexed { idx, (col, _) ->
+                    Box(
+                        modifier =
+                            Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(col)
+                                .border(
+                                    width = if (idx == selectedAccentIdx) 2.5.dp else 1.dp,
+                                    color = if (idx == selectedAccentIdx) VansycColors.PureWhite else ComposeColor.White.copy(alpha = 0.25f),
+                                    shape = CircleShape,
+                                ).clickable { onSelectAccent(idx) },
+                    )
+                }
             }
-            Spacer(Modifier.height(12.dp))
-            Text(
-                text = "${data.weekRangeLabel} • ${formatRecapDuration(data.totalListenMs)}",
-                style = MaterialTheme.typography.labelMedium,
-                color = softAccent,
-            )
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            OutlinedButton(
-                enabled = !isExporting,
-                onClick = onSavePng,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 50.dp).testTag("recap_save_png"),
-            ) {
-                Text(if (isExporting) "Rendering..." else "Save 9:16 PNG", color = VansycColors.PureWhite)
+        VansycGlassCard(modifier = Modifier.fillMaxWidth(), level = VansycGlassLevel.FROSTED, contentPadding = 16.dp) {
+            Text("VISIBLE STATS ON EXPORT", style = MaterialTheme.typography.labelSmall, color = activeAccent, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
+            Spacer(Modifier.height(8.dp))
+            Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = showTime, onClick = onToggleTime, label = { Text("Listen Time") })
+                FilterChip(selected = showTopSong, onClick = onToggleTopSong, label = { Text("Top Track") })
+                FilterChip(selected = showTopArtist, onClick = onToggleTopArtist, label = { Text("Top Artist") })
+                FilterChip(selected = showRhythm, onClick = onToggleRhythm, label = { Text("Rhythm") })
             }
+        }
+
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Button(
                 enabled = !isExporting,
-                onClick = onSharePng,
-                colors = ButtonDefaults.buttonColors(containerColor = accent),
+                onClick = onShare,
+                colors = ButtonDefaults.buttonColors(containerColor = activeAccent),
                 shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 50.dp).testTag("recap_share_png"),
+                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 50.dp).testTag("recap_share_story"),
             ) {
-                Text("Share Story", color = VansycColors.PureWhite, fontWeight = FontWeight.SemiBold)
+                Text(
+                    text = if (isExporting) "Rendering..." else "Share 9:16 Story",
+                    color = if (activeAccent == ComposeColor.White) VansycColors.ObsidianBlack else VansycColors.PureWhite,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+            OutlinedButton(
+                enabled = !isExporting,
+                onClick = onSave,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 50.dp).testTag("recap_save_story"),
+            ) {
+                Text("Save PNG", color = VansycColors.PureWhite, fontWeight = FontWeight.SemiBold)
             }
         }
-    }
-}
-
-@Composable
-private fun RecapMetricPill(
-    label: String,
-    value: String,
-    softAccent: ComposeColor,
-) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
-            text = value,
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            color = softAccent,
-        )
-        Text(
-            text = label,
+            text = "Week: ${data.weekRangeLabel} • Computed strictly from real on-device play history.",
             style = MaterialTheme.typography.labelSmall,
             color = VansycColors.SilverMist,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
         )
-    }
-}
-
-fun formatRecapDuration(ms: Long): String {
-    val totalMin = (ms / 60_000L).coerceAtLeast(0L)
-    val hrs = totalMin / 60L
-    val mins = totalMin % 60L
-    return when {
-        hrs > 0L -> "${hrs}h ${mins}m"
-        totalMin > 0L -> "${totalMin} min"
-        else -> "${(ms / 1000L).coerceAtLeast(0L)} sec"
     }
 }

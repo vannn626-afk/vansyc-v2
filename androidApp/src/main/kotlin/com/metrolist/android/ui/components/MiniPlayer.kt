@@ -117,6 +117,8 @@ import com.metrolist.android.ui.theme.PlayerColorExtractor
 import com.metrolist.shared.constants.MiniPlayerHeight
 import com.metrolist.shared.constants.ModernMiniPlayerHorizontalPadding
 import com.metrolist.shared.constants.modernMiniPlayerHeight
+import com.metrolist.android.ui.vansyc.VansycGlassRole
+import com.metrolist.android.ui.vansyc.vansycRoleGlass
 import com.metrolist.shared.db.MusicDatabase
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.error_occurred
@@ -740,16 +742,27 @@ internal fun MiniPlayerCard(
                         }
                 },
         cornerRadius = cornerRadius,
-        elevation = 8.dp,
-        color = backgroundColor,
+        elevation = if (isModern) 14.dp else 8.dp,
+        color = if (isModern && !useSolidBlackMiniPlayer && !useBlurMiniPlayer && !useGradientMiniPlayer) Color.Transparent else backgroundColor,
         border =
             if (isModern) {
-                BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
+                BorderStroke(1.dp, Color.White.copy(alpha = 0.22f))
             } else {
                 null
             },
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .then(
+                        if (isModern && !useSolidBlackMiniPlayer && !useBlurMiniPlayer && !useGradientMiniPlayer) {
+                            Modifier.vansycRoleGlass(VansycGlassRole.DOCK, RoundedCornerShape(cornerRadius))
+                        } else {
+                            Modifier
+                        },
+                    ),
+        ) {
             if (useBlurMiniPlayer) {
                 if (!supportsNativeBlur()) {
                     BlurredArtworkBackground(

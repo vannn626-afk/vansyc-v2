@@ -383,33 +383,31 @@ internal fun OnboardingScreen(
 
 @Composable
 private fun OnboardingPage.title(): String =
-    stringResource(
-        when (this) {
-            OnboardingPage.WELCOME -> Res.string.side_menu_welcome
-            OnboardingPage.MIGRATION -> Res.string.onboarding_migration_title
-            OnboardingPage.MIGRATION_COMPLETE -> Res.string.onboarding_migration_complete_title
-            OnboardingPage.CRASH_REPORTS -> Res.string.onboarding_crash_reports_title
-            OnboardingPage.NOTIFICATIONS -> Res.string.onboarding_notifications_title
-            OnboardingPage.LANGUAGE_LYRICS -> Res.string.settings_localization
-            OnboardingPage.PLAYBACK -> Res.string.settings_playback
-            OnboardingPage.FINISH -> Res.string.onboarding_finish_title
-        },
-    )
+    when (this) {
+        OnboardingPage.WELCOME -> "WELCOME TO VANSYC"
+        OnboardingPage.MIGRATION -> stringResource(Res.string.onboarding_migration_title)
+        OnboardingPage.MIGRATION_COMPLETE -> stringResource(Res.string.onboarding_migration_complete_title)
+        OnboardingPage.CRASH_REPORTS -> stringResource(Res.string.onboarding_crash_reports_title)
+        OnboardingPage.NOTIFICATIONS -> stringResource(Res.string.onboarding_notifications_title)
+        OnboardingPage.LANGUAGE_LYRICS -> stringResource(Res.string.settings_localization)
+        OnboardingPage.PLAYBACK -> stringResource(Res.string.settings_playback)
+        OnboardingPage.FINISH -> stringResource(Res.string.onboarding_finish_title)
+    }
 
 @Composable
 private fun OnboardingPage.description(): String =
-    stringResource(
-        when (this) {
-            OnboardingPage.WELCOME -> Res.string.onboarding_welcome_description
-            OnboardingPage.MIGRATION -> Res.string.onboarding_migration_description
-            OnboardingPage.MIGRATION_COMPLETE -> Res.string.onboarding_migration_complete_description
-            OnboardingPage.CRASH_REPORTS -> Res.string.onboarding_crash_reports_description
-            OnboardingPage.NOTIFICATIONS -> Res.string.onboarding_notifications_description
-            OnboardingPage.LANGUAGE_LYRICS -> Res.string.onboarding_language_lyrics_description
-            OnboardingPage.PLAYBACK -> Res.string.onboarding_playback_description
-            OnboardingPage.FINISH -> Res.string.onboarding_finish_description
-        },
-    )
+    when (this) {
+        OnboardingPage.WELCOME ->
+            "A modern Liquid Glass music experience crafted by Leovan Studio. Set up your preferences in a few quick steps."
+
+        OnboardingPage.MIGRATION -> stringResource(Res.string.onboarding_migration_description)
+        OnboardingPage.MIGRATION_COMPLETE -> stringResource(Res.string.onboarding_migration_complete_description)
+        OnboardingPage.CRASH_REPORTS -> stringResource(Res.string.onboarding_crash_reports_description)
+        OnboardingPage.NOTIFICATIONS -> stringResource(Res.string.onboarding_notifications_description)
+        OnboardingPage.LANGUAGE_LYRICS -> stringResource(Res.string.onboarding_language_lyrics_description)
+        OnboardingPage.PLAYBACK -> stringResource(Res.string.onboarding_playback_description)
+        OnboardingPage.FINISH -> stringResource(Res.string.onboarding_finish_description)
+    }
 
 @Composable
 private fun savedAccounts(): List<OnboardingAccount> {

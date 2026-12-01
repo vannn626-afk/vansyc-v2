@@ -99,6 +99,7 @@ fun VansycStudioSheet(
     var showStreakSheet by remember { mutableStateOf(false) }
     var showAppIconStudio by remember { mutableStateOf(false) }
     var showJournalSheet by remember { mutableStateOf(false) }
+    var showLyricMaker by remember { mutableStateOf(false) }
     var isSharingTrackCard by remember { mutableStateOf(false) }
 
     ModalBottomSheet(
@@ -122,7 +123,7 @@ fun VansycStudioSheet(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = "VANSYC STUDIO 2.0",
+                        text = "VANSYC STUDIO 3.0",
                         style = MaterialTheme.typography.labelMedium,
                         color = softAccent,
                         fontWeight = FontWeight.Bold,
@@ -145,7 +146,7 @@ fun VansycStudioSheet(
                 contentPadding = 14.dp,
             ) {
                 Text(
-                    text = "VANSYC 2.0 EXPERIENCES",
+                    text = "VANSYC 3.0 EXPERIENCES",
                     style = MaterialTheme.typography.labelSmall,
                     color = softAccent,
                     fontWeight = FontWeight.Bold,
@@ -170,6 +171,12 @@ fun VansycStudioSheet(
                         onClick = { showStreakSheet = true },
                     )
                     VansycGlassPillButton(
+                        label = "Lyric Maker",
+                        icon = MetrolistIcons.Outlined.Edit,
+                        testTagName = "studio_open_lyric_maker",
+                        onClick = { showLyricMaker = true },
+                    )
+                    VansycGlassPillButton(
                         label = "App Icons (7)",
                         icon = MetrolistIcons.Outlined.Image,
                         testTagName = "studio_open_icons",
@@ -177,7 +184,7 @@ fun VansycStudioSheet(
                     )
                     VansycGlassPillButton(
                         label = "Journal",
-                        icon = MetrolistIcons.Outlined.Edit,
+                        icon = MetrolistIcons.Outlined.MusicNote,
                         testTagName = "studio_open_journal",
                         onClick = { showJournalSheet = true },
                     )
@@ -574,7 +581,7 @@ fun VansycStudioSheet(
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("studio_open_posterr"),
                 ) {
-                    Text("Posterr 2.0", color = softAccent, fontWeight = FontWeight.SemiBold)
+                    Text("Posterr 3.0", color = softAccent, fontWeight = FontWeight.SemiBold)
                 }
             }
 
@@ -608,6 +615,16 @@ fun VansycStudioSheet(
             currentSongTitle = activeTrack?.title.orEmpty(),
             currentSongArtist = activeTrack?.artists?.joinToString(", ") { it.name }.orEmpty(),
             onDismiss = { showJournalSheet = false },
+        )
+    }
+
+    if (showLyricMaker) {
+        val activeTrack = currentSong.value
+        VansycLyricMakerDialog(
+            initialTitle = activeTrack?.title.orEmpty(),
+            initialArtist = activeTrack?.artists?.joinToString(", ") { it.name }.orEmpty(),
+            initialArtworkUrl = activeTrack?.thumbnail,
+            onDismiss = { showLyricMaker = false },
         )
     }
 }

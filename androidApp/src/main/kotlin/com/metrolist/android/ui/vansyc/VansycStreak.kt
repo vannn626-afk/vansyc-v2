@@ -16,16 +16,21 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.widget.Toast
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,7 +50,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -61,9 +65,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -78,34 +86,98 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
+import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 import java.util.TimeZone
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 import androidx.compose.ui.graphics.Color as ComposeColor
 
-data class VansycStreakMilestone(
-    val days: Int,
-    val title: String,
+data class VansycStreakLevel(
+    val level: Int,
+    val name: String,
+    val minDays: Int,
     val subtitle: String,
     val outerColor: ComposeColor,
+    val midColor: ComposeColor,
     val coreColor: ComposeColor,
+    val particleCount: Int,
 )
 
-val VANSYC_STREAK_MILESTONES =
+val VANSYC_STREAK_LEVELS =
     listOf(
-        VansycStreakMilestone(1, "First Spark", "Day 1 Ignition", ComposeColor(0xFF60A5FA), ComposeColor(0xFFFFFFFF)),
-        VansycStreakMilestone(3, "Steady Rhythm", "3-Day Flow", ComposeColor(0xFF3B82F6), ComposeColor(0xFF93C5FD)),
-        VansycStreakMilestone(7, "Weekly Flame", "7-Day Dedication", ComposeColor(0xFF38BDF8), ComposeColor(0xFFE0F2FE)),
-        VansycStreakMilestone(14, "Sonic Pulse", "14-Day Momentum", ComposeColor(0xFFF59E0B), ComposeColor(0xFFFEF3C7)),
-        VansycStreakMilestone(30, "Monthly Blaze", "30-Day Mastery", ComposeColor(0xFFF97316), ComposeColor(0xFFFDE68A)),
-        VansycStreakMilestone(60, "Supernova", "60-Day Aura", ComposeColor(0xFFEC4899), ComposeColor(0xFFFBCFE8)),
-        VansycStreakMilestone(100, "Obsidian Legend", "100-Day Icon", ComposeColor(0xFF818CF8), ComposeColor(0xFFFFFFFF)),
+        VansycStreakLevel(
+            level = 1,
+            name = "Spark",
+            minDays = 0,
+            subtitle = "0–2 days • Initial ignition",
+            outerColor = ComposeColor(0xFF3B82F6),
+            midColor = ComposeColor(0xFF60A5FA),
+            coreColor = ComposeColor(0xFFFFFFFF),
+            particleCount = 4,
+        ),
+        VansycStreakLevel(
+            level = 2,
+            name = "Ember",
+            minDays = 3,
+            subtitle = "3–6 days • Building cadence",
+            outerColor = ComposeColor(0xFF0EA5E9),
+            midColor = ComposeColor(0xFF38BDF8),
+            coreColor = ComposeColor(0xFFE0F2FE),
+            particleCount = 6,
+        ),
+        VansycStreakLevel(
+            level = 3,
+            name = "Flame",
+            minDays = 7,
+            subtitle = "7–13 days • Weekly rhythm",
+            outerColor = ComposeColor(0xFF2563EB),
+            midColor = ComposeColor(0xFF60A5FA),
+            coreColor = ComposeColor(0xFFFEF08A),
+            particleCount = 8,
+        ),
+        VansycStreakLevel(
+            level = 4,
+            name = "Blaze",
+            minDays = 14,
+            subtitle = "14–29 days • Sonic momentum",
+            outerColor = ComposeColor(0xFFF97316),
+            midColor = ComposeColor(0xFFF59E0B),
+            coreColor = ComposeColor(0xFFFEF3C7),
+            particleCount = 10,
+        ),
+        VansycStreakLevel(
+            level = 5,
+            name = "Inferno",
+            minDays = 30,
+            subtitle = "30–59 days • Monthly mastery",
+            outerColor = ComposeColor(0xFFEC4899),
+            midColor = ComposeColor(0xFFF97316),
+            coreColor = ComposeColor(0xFFFDE68A),
+            particleCount = 12,
+        ),
+        VansycStreakLevel(
+            level = 6,
+            name = "Eternal Flame",
+            minDays = 60,
+            subtitle = "60+ days • Astral legend",
+            outerColor = ComposeColor(0xFF6366F1),
+            midColor = ComposeColor(0xFF38BDF8),
+            coreColor = ComposeColor(0xFFFFFFFF),
+            particleCount = 15,
+        ),
     )
+
+fun resolveStreakLevel(streakDays: Int): VansycStreakLevel =
+    VANSYC_STREAK_LEVELS.lastOrNull { streakDays >= it.minDays } ?: VANSYC_STREAK_LEVELS.first()
 
 data class VansycStreakDayCell(
     val dayNumber: Int,
+    val dayLabel: String,
+    val dateLabel: String,
     val minutes: Int,
     val goalReached: Boolean,
     val isToday: Boolean,
@@ -119,8 +191,8 @@ data class VansycStreakSummary(
     val todayGoalReached: Boolean,
     val activeDaysLast30: Int,
     val calendarCells: List<VansycStreakDayCell>,
-    val currentMilestone: VansycStreakMilestone?,
-    val nextMilestone: VansycStreakMilestone?,
+    val currentLevel: VansycStreakLevel,
+    val nextLevel: VansycStreakLevel?,
 )
 
 object VansycStreakPreferences {
@@ -183,12 +255,13 @@ object VansycStreakEngine {
             val goalMinutes = VansycStreakPreferences.getDailyGoalMinutes(context)
             val goalMs = goalMinutes * 60_000L
             val tz = TimeZone.getDefault()
+            val dayFmt = SimpleDateFormat("EEE", Locale.getDefault()).apply { timeZone = tz }
+            val dateFmt = SimpleDateFormat("MMM d", Locale.getDefault()).apply { timeZone = tz }
             val history =
                 runCatching { repository.getRecentHistory(limit = 1200) }
                     .getOrDefault(emptyList())
                     .sortedBy { it.playedAt }
 
-            // Anti-cheat deduplication + minimum 20s listening validation
             val dayMsMap = HashMap<Long, Long>()
             val lastSeenBySong = HashMap<String, Long>()
             val cal = Calendar.getInstance(tz)
@@ -212,7 +285,6 @@ object VansycStreakEngine {
             val todayMinutes = (todayMs / 60_000L).toInt()
             val todayGoalReached = todayMs >= goalMs
 
-            // Current consecutive streak: starts from today if reached, else yesterday (grace window while today is still in progress)
             var currentStreak = 0
             var probeDay = if (todayGoalReached) todayIndex else todayIndex - 1
             while ((dayMsMap[probeDay] ?: 0L) >= goalMs) {
@@ -220,7 +292,6 @@ object VansycStreakEngine {
                 probeDay--
             }
 
-            // Compute longest streak across loaded history
             val qualifiedDays = dayMsMap.filterValues { it >= goalMs }.keys.sorted()
             var maxObserved = 0
             var run = 0
@@ -239,19 +310,21 @@ object VansycStreakEngine {
             val longest = maxOf(currentStreak, maxObserved, persistedBest)
             VansycStreakPreferences.persistSnapshot(context, currentStreak, longest)
 
-            // 30-day calendar heatmap
             val cells = ArrayList<VansycStreakDayCell>(30)
             var activeIn30 = 0
             for (offset in 29 downTo 0) {
                 cal.timeInMillis = System.currentTimeMillis()
                 cal.add(Calendar.DAY_OF_YEAR, -offset)
-                val dayIdx = toLocalDayIndex(cal.timeInMillis, tz, Calendar.getInstance(tz))
+                val ts = cal.timeInMillis
+                val dayIdx = toLocalDayIndex(ts, tz, Calendar.getInstance(tz))
                 val ms = dayMsMap[dayIdx] ?: 0L
                 val reached = ms >= goalMs
                 if (reached) activeIn30++
                 cells.add(
                     VansycStreakDayCell(
                         dayNumber = cal.get(Calendar.DAY_OF_MONTH),
+                        dayLabel = dayFmt.format(Date(ts)),
+                        dateLabel = dateFmt.format(Date(ts)),
                         minutes = (ms / 60_000L).toInt(),
                         goalReached = reached,
                         isToday = offset == 0,
@@ -259,8 +332,8 @@ object VansycStreakEngine {
                 )
             }
 
-            val currentMilestone = VANSYC_STREAK_MILESTONES.lastOrNull { currentStreak >= it.days }
-            val nextMilestone = VANSYC_STREAK_MILESTONES.firstOrNull { currentStreak < it.days }
+            val currentLevel = resolveStreakLevel(currentStreak)
+            val nextLevel = VANSYC_STREAK_LEVELS.firstOrNull { it.minDays > currentStreak }
 
             VansycStreakSummary(
                 currentStreakDays = currentStreak,
@@ -270,8 +343,8 @@ object VansycStreakEngine {
                 todayGoalReached = todayGoalReached,
                 activeDaysLast30 = activeIn30,
                 calendarCells = cells,
-                currentMilestone = currentMilestone,
-                nextMilestone = nextMilestone,
+                currentLevel = currentLevel,
+                nextLevel = nextLevel,
             )
         }
 
@@ -280,139 +353,206 @@ object VansycStreakEngine {
         tz: TimeZone,
         cal: Calendar,
     ): Long {
-        cal.timeZone = tz
         cal.timeInMillis = epochMs
-        cal.set(Calendar.HOUR_OF_DAY, 0)
-        cal.set(Calendar.MINUTE, 0)
-        cal.set(Calendar.SECOND, 0)
-        cal.set(Calendar.MILLISECOND, 0)
-        return (cal.timeInMillis + tz.getOffset(cal.timeInMillis)) / 86_400_000L
+        val year = cal.get(Calendar.YEAR)
+        val dayOfYear = cal.get(Calendar.DAY_OF_YEAR)
+        return year * 400L + dayOfYear
     }
 }
 
 /**
- * Custom animated Canvas flame that visibly evolves across the 7 Vansyc Streak milestones.
+ * Kinetic multi-tongue animated flame badge supporting all 6 VANSYC 3.0 evolution levels
+ * (`Spark -> Ember -> Flame -> Blaze -> Inferno -> Eternal Flame`) with tap-burst energy.
  */
 @Composable
 fun VansycStreakFlame(
     streakDays: Int,
     modifier: Modifier = Modifier,
+    overrideLevel: VansycStreakLevel? = null,
+    burstProgress: Float = 0f,
+    ringProgress: Float? = null,
 ) {
-    val motion = LocalVansycMotion.current
-    val studio = rememberVansycStudioConfig()
-    val reduced = motion.reducedMotion || studio.reducedMotionOverride
-    val milestone = VANSYC_STREAK_MILESTONES.lastOrNull { streakDays >= it.days }
-    val outer = milestone?.outerColor ?: VansycColors.MutedSilver
-    val core = milestone?.coreColor ?: VansycColors.SilverMist
-    val tier = VANSYC_STREAK_MILESTONES.indexOf(milestone).coerceAtLeast(0)
-
-    val phase =
-        if (reduced || streakDays <= 0) {
-            0.5f
-        } else {
-            val transition = rememberInfiniteTransition(label = "vansyc_flame")
-            val animated by transition.animateFloat(
-                initialValue = 0f,
-                targetValue = (2.0 * PI).toFloat(),
-                animationSpec = infiniteRepeatable(tween(2200, easing = LinearEasing), RepeatMode.Restart),
-                label = "flame_phase",
-            )
-            animated
-        }
+    val reducedMotion = LocalVansycMotion.current.reducedMotion
+    val level = overrideLevel ?: resolveStreakLevel(streakDays)
+    val transition = rememberInfiniteTransition(label = "vansycStreakFlame3")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2.0 * PI).toFloat(),
+        animationSpec = infiniteRepeatable(tween(if (reducedMotion) 4800 else 1750, easing = LinearEasing), RepeatMode.Restart),
+        label = "flamePhase",
+    )
+    val pulse by transition.animateFloat(
+        initialValue = 0.92f,
+        targetValue = 1.08f,
+        animationSpec = infiniteRepeatable(tween(if (reducedMotion) 3200 else 1100, easing = LinearEasing), RepeatMode.Reverse),
+        label = "flamePulse",
+    )
 
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
         val cx = w * 0.5f
-        val cy = h * 0.56f
-        val pulse = if (streakDays > 0) 1f + 0.05f * sin(phase) else 0.86f
-        val sway = if (streakDays > 0) w * 0.04f * cos(phase) else 0f
+        val baseY = h * 0.84f
+        val sway = if (reducedMotion) 0f else sin(phase.toDouble()).toFloat() * w * (0.03f + level.level * 0.008f)
+        val sway2 = if (reducedMotion) 0f else cos((phase * 1.4f).toDouble()).toFloat() * w * 0.045f
 
-        // Halo glow
+        // Optional circular goal progress ring
+        if (ringProgress != null) {
+            val strokeW = (w * 0.035f).coerceAtLeast(3f)
+            val pad = strokeW * 1.6f
+            val arcSize = Size(w - pad * 2f, h - pad * 2f)
+            drawArc(
+                color = ComposeColor.White.copy(alpha = 0.10f),
+                startAngle = 0f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = Offset(pad, pad),
+                size = arcSize,
+                style = Stroke(width = strokeW, cap = StrokeCap.Round),
+            )
+            drawArc(
+                brush = Brush.sweepGradient(listOf(level.outerColor, level.midColor, level.coreColor, level.outerColor)),
+                startAngle = -90f,
+                sweepAngle = 360f * ringProgress.coerceIn(0f, 1f),
+                useCenter = false,
+                topLeft = Offset(pad, pad),
+                size = arcSize,
+                style = Stroke(width = strokeW, cap = StrokeCap.Round),
+            )
+        }
+
+        // Ambient breathing halo
         drawCircle(
             brush =
                 Brush.radialGradient(
-                    colors = listOf(outer.copy(alpha = if (streakDays > 0) 0.42f else 0.14f), ComposeColor.Transparent),
-                    center = Offset(cx, cy),
-                    radius = minOf(w, h) * 0.52f * pulse,
+                    colors = listOf(level.outerColor.copy(alpha = 0.42f + burstProgress * 0.25f), ComposeColor.Transparent),
+                    center = Offset(cx, h * 0.54f),
+                    radius = w * (0.42f + level.level * 0.025f) * pulse,
                 ),
-            radius = minOf(w, h) * 0.52f * pulse,
-            center = Offset(cx, cy),
+            radius = w * 0.48f,
+            center = Offset(cx, h * 0.54f),
         )
 
-        // Outer flame silhouette
+        // Tap burst expanding shockwave ring
+        if (burstProgress > 0.01f && burstProgress < 0.99f) {
+            drawCircle(
+                color = level.coreColor.copy(alpha = (1f - burstProgress) * 0.72f),
+                radius = w * (0.16f + burstProgress * 0.34f),
+                center = Offset(cx, h * 0.56f),
+                style = Stroke(width = (1f - burstProgress) * 5f + 1f),
+            )
+        }
+
+        // Flame scale grows with evolution level
+        val flameScale = 0.64f + level.level * 0.06f
+        val topY = baseY - h * 0.56f * flameScale * pulse
+        val halfSpread = w * 0.26f * flameScale
+
+        // Outer kinetic flame body
         val outerPath =
             Path().apply {
-                moveTo(cx, h * 0.88f)
+                moveTo(cx, baseY)
                 cubicTo(
-                    w * 0.16f,
-                    h * 0.78f,
-                    w * 0.18f,
-                    h * 0.42f,
-                    cx + sway,
-                    h * (0.14f - tier * 0.01f),
+                    cx - halfSpread * 1.15f,
+                    baseY - h * 0.14f,
+                    cx - halfSpread * 0.85f + sway,
+                    topY + h * 0.18f,
+                    cx + sway * 1.2f,
+                    topY,
                 )
                 cubicTo(
-                    w * 0.82f,
-                    h * 0.42f,
-                    w * 0.84f,
-                    h * 0.78f,
+                    cx + halfSpread * 0.85f + sway2,
+                    topY + h * 0.18f,
+                    cx + halfSpread * 1.15f,
+                    baseY - h * 0.14f,
                     cx,
-                    h * 0.88f,
+                    baseY,
                 )
                 close()
             }
         drawPath(
             path = outerPath,
-            brush = Brush.verticalGradient(listOf(core, outer, outer.copy(alpha = 0.75f))),
+            brush = Brush.verticalGradient(listOf(level.midColor, level.outerColor), startY = topY, endY = baseY),
         )
 
-        // Inner bright core
+        // Secondary twin lick for Level 3+
+        if (level.level >= 3) {
+            val sidePath =
+                Path().apply {
+                    moveTo(cx - halfSpread * 0.2f, baseY - h * 0.04f)
+                    cubicTo(
+                        cx - halfSpread * 1.1f,
+                        baseY - h * 0.22f,
+                        cx - halfSpread * 0.6f + sway2,
+                        topY + h * 0.10f,
+                        cx - halfSpread * 0.35f + sway,
+                        topY + h * 0.06f,
+                    )
+                    cubicTo(
+                        cx - halfSpread * 0.1f,
+                        topY + h * 0.25f,
+                        cx + halfSpread * 0.2f,
+                        baseY - h * 0.12f,
+                        cx - halfSpread * 0.2f,
+                        baseY - h * 0.04f,
+                    )
+                    close()
+                }
+            drawPath(path = sidePath, color = level.midColor.copy(alpha = 0.72f))
+        }
+
+        // Luminous inner core
+        val innerTop = baseY - (baseY - topY) * 0.58f
+        val innerSpread = halfSpread * 0.54f
         val innerPath =
             Path().apply {
-                moveTo(cx, h * 0.84f)
+                moveTo(cx, baseY - h * 0.03f)
                 cubicTo(
-                    w * 0.32f,
-                    h * 0.76f,
-                    w * 0.34f,
-                    h * 0.52f,
-                    cx - sway * 0.5f,
-                    h * 0.38f,
+                    cx - innerSpread,
+                    baseY - h * 0.12f,
+                    cx - innerSpread * 0.5f - sway * 0.5f,
+                    innerTop + h * 0.10f,
+                    cx - sway * 0.4f,
+                    innerTop,
                 )
                 cubicTo(
-                    w * 0.66f,
-                    h * 0.52f,
-                    w * 0.68f,
-                    h * 0.76f,
+                    cx + innerSpread * 0.5f - sway * 0.5f,
+                    innerTop + h * 0.10f,
+                    cx + innerSpread,
+                    baseY - h * 0.12f,
                     cx,
-                    h * 0.84f,
+                    baseY - h * 0.03f,
                 )
                 close()
             }
         drawPath(
             path = innerPath,
-            brush = Brush.verticalGradient(listOf(ComposeColor.White, core)),
+            brush = Brush.verticalGradient(listOf(level.coreColor, level.midColor.copy(alpha = 0.85f)), startY = innerTop, endY = baseY),
         )
 
-        // Orbiting embers for higher milestones (7+ days)
-        if (streakDays >= 7) {
-            val sparkCount = (2 + tier).coerceAtMost(6)
-            for (i in 0 until sparkCount) {
-                val angle = phase + (i * (2.0 * PI / sparkCount)).toFloat()
-                val sx = cx + cos(angle) * w * 0.34f
-                val sy = cy - h * 0.12f + sin(angle * 1.4f) * h * 0.18f
+        // Rising orbiting sparks & tap burst particles
+        if (!reducedMotion) {
+            val count = level.particleCount
+            for (i in 0 until count) {
+                val p = ((phase / (2.0 * PI)).toFloat() + i.toFloat() / count) % 1f
+                val angle = (i * 1.7f + phase)
+                val spreadX = sin(angle.toDouble()).toFloat() * w * (0.14f + p * 0.18f + burstProgress * 0.14f)
+                val py = baseY - h * 0.18f - p * h * 0.62f
+                val px = cx + spreadX
+                val alpha = (1f - p).coerceIn(0f, 1f) * 0.85f
+                val radius = (2.2f + (i % 3) * 1.1f) * (1f - p * 0.4f)
                 drawCircle(
-                    color = core.copy(alpha = 0.85f),
-                    radius = (2.5f + (i % 2) * 1.5f).dp.toPx(),
-                    center = Offset(sx, sy),
+                    color = if (i % 2 == 0) level.coreColor.copy(alpha = alpha) else level.midColor.copy(alpha = alpha),
+                    radius = radius.coerceAtLeast(1.2f),
+                    center = Offset(px, py),
                 )
             }
         }
     }
 }
 
-object VansycStreakStoryCardRenderer {
-    suspend fun renderMilestoneCard(
+object VansycStreakCardRenderer {
+    suspend fun renderShareCard(
         summary: VansycStreakSummary,
         accentArgb: Int,
         softAccentArgb: Int,
@@ -431,131 +571,159 @@ object VansycStreakStoryCardRenderer {
                             0f,
                             w.toFloat(),
                             h.toFloat(),
-                            Color.rgb(12, 16, 26),
-                            Color.rgb(8, 9, 12),
+                            intArrayOf(Color.rgb(12, 16, 26), Color.rgb(8, 9, 12), Color.rgb(10, 18, 34)),
+                            floatArrayOf(0f, 0.55f, 1f),
                             Shader.TileMode.CLAMP,
                         )
                 }
             canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), bg)
 
-            val halo =
+            val glow =
                 Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     shader =
                         RadialGradient(
                             w * 0.5f,
                             h * 0.36f,
-                            w * 0.58f,
-                            (accentArgb and 0x00FFFFFF) or (115 shl 24),
+                            w * 0.55f,
+                            (accentArgb and 0x00FFFFFF) or (95 shl 24),
                             Color.TRANSPARENT,
                             Shader.TileMode.CLAMP,
                         )
                 }
-            canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), halo)
+            canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), glow)
 
-            val card = RectF(84f, 340f, w - 84f, 1580f)
+            val labelPaint =
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = softAccentArgb
+                    textSize = 36f
+                    letterSpacing = 0.24f
+                    typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                    textAlign = Paint.Align.CENTER
+                }
+            canvas.drawText("VANSYC MUSIC STREAK", w * 0.5f, 175f, labelPaint)
+
+            val levelBadgePaint =
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.WHITE
+                    textSize = 46f
+                    typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                    textAlign = Paint.Align.CENTER
+                }
+            canvas.drawText("LEVEL ${summary.currentLevel.level} • ${summary.currentLevel.name.uppercase()}", w * 0.5f, 245f, levelBadgePaint)
+
+            val bigNumPaint =
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.WHITE
+                    textSize = 270f
+                    typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                    textAlign = Paint.Align.CENTER
+                }
+            canvas.drawText("${summary.currentStreakDays}", w * 0.5f, 760f, bigNumPaint)
+
+            val daysPaint =
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.rgb(191, 197, 209)
+                    textSize = 48f
+                    textAlign = Paint.Align.CENTER
+                }
+            canvas.drawText(
+                if (summary.currentStreakDays == 1) "CONSECUTIVE DAY" else "CONSECUTIVE DAYS",
+                w * 0.5f,
+                840f,
+                daysPaint,
+            )
+
+            // Stats glass card
+            val cardRect = RectF(96f, 960f, w - 96f, 1340f)
             val cardPaint =
                 Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     shader =
                         LinearGradient(
-                            card.left,
-                            card.top,
-                            card.right,
-                            card.bottom,
-                            Color.argb(215, 31, 35, 45),
-                            Color.argb(230, 11, 13, 19),
+                            cardRect.left,
+                            cardRect.top,
+                            cardRect.right,
+                            cardRect.bottom,
+                            Color.argb(195, 28, 32, 42),
+                            Color.argb(215, 11, 13, 19),
                             Shader.TileMode.CLAMP,
                         )
                 }
-            canvas.drawRoundRect(card, 56f, 56f, cardPaint)
-
-            val stroke =
+            val borderPaint =
                 Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     style = Paint.Style.STROKE
                     strokeWidth = 3f
-                    color = (softAccentArgb and 0x00FFFFFF) or (140 shl 24)
+                    color = Color.argb(95, 255, 255, 255)
                 }
-            canvas.drawRoundRect(card, 56f, 56f, stroke)
+            canvas.drawRoundRect(cardRect, 44f, 44f, cardPaint)
+            canvas.drawRoundRect(cardRect, 44f, 44f, borderPaint)
 
-            val centerText =
+            val statVal =
                 Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    textAlign = Paint.Align.CENTER
+                    color = Color.WHITE
+                    textSize = 68f
                     typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                    textAlign = Paint.Align.CENTER
                 }
+            val statLbl =
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.rgb(191, 197, 209)
+                    textSize = 30f
+                    textAlign = Paint.Align.CENTER
+                }
+            val cols =
+                listOf(
+                    "${summary.longestStreakDays}d" to "LONGEST",
+                    "${summary.todayMinutes}m" to "TODAY",
+                    "${summary.activeDaysLast30}/30" to "ACTIVE DAYS",
+                )
+            cols.forEachIndexed { idx, (v, l) ->
+                val x = cardRect.left + cardRect.width() * ((idx + 0.5f) / 3f)
+                canvas.drawText(v, x, cardRect.top + 175f, statVal)
+                canvas.drawText(l, x, cardRect.top + 240f, statLbl)
+            }
 
-            centerText.color = softAccentArgb
-            centerText.textSize = 32f
-            centerText.letterSpacing = 0.22f
-            canvas.drawText("VANSYC LISTENING STREAK", w * 0.5f, 470f, centerText)
-
-            centerText.color = Color.WHITE
-            centerText.textSize = 230f
-            centerText.letterSpacing = 0f
-            canvas.drawText(summary.currentStreakDays.toString(), w * 0.5f, 790f, centerText)
-
-            centerText.color = Color.rgb(191, 197, 209)
-            centerText.textSize = 48f
-            val dayWord = if (summary.currentStreakDays == 1) "DAY STREAK" else "DAYS STREAK"
-            canvas.drawText(dayWord, w * 0.5f, 880f, centerText)
-
-            centerText.color = softAccentArgb
-            centerText.textSize = 42f
-            canvas.drawText(
-                summary.currentMilestone?.title ?: "Daily Music Ritual",
-                w * 0.5f,
-                1020f,
-                centerText,
-            )
-
-            centerText.color = Color.WHITE
-            centerText.textSize = 34f
-            canvas.drawText(
-                "Best: ${summary.longestStreakDays} days  •  Goal: ${summary.dailyGoalMinutes} min/day",
-                w * 0.5f,
-                1170f,
-                centerText,
-            )
-
-            centerText.color = Color.rgb(191, 197, 209)
-            centerText.textSize = 30f
-            canvas.drawText(
-                "${summary.activeDaysLast30} active days in the last 30 days",
-                w * 0.5f,
-                1240f,
-                centerText,
-            )
-
-            centerText.color = Color.WHITE
-            centerText.textSize = 38f
-            centerText.letterSpacing = 0.28f
-            canvas.drawText("VANSYC", w * 0.5f, 1740f, centerText)
-
-            centerText.color = Color.rgb(191, 197, 209)
-            centerText.textSize = 26f
-            centerText.letterSpacing = 0.04f
-            canvas.drawText("Leovan Studio • Liquid Glass Music", w * 0.5f, 1790f, centerText)
-
+            val footerPaint =
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.argb(170, 255, 255, 255)
+                    textSize = 32f
+                    letterSpacing = 0.22f
+                    typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                    textAlign = Paint.Align.CENTER
+                }
+            canvas.drawText("VANSYC • LEOVAN STUDIO", w * 0.5f, h - 120f, footerPaint)
             bmp
         }
 }
 
+/**
+ * VANSYC Music Streak 3.0 Interactive Sheet:
+ * 6 Evolving Levels, Tap-Reactive Flame, Interactive Level Previewer, Circular Progress Ring,
+ * 7-Day Weekly Bar Chart, Tappable 30-Day Calendar, Milestones & 9:16 Shareable Export.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VansycStreakSheet(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
-    val database: MusicDatabase = koinInject()
-    val repository = remember(database) { PlayHistoryRepository(database, database.dao()) }
+    val scope = rememberCoroutineScope()
     val studio = rememberVansycStudioConfig()
     val accent = studio.accentPreset.primaryColor
     val softAccent = studio.accentPreset.softColor
-    val scope = rememberCoroutineScope()
+    val database: MusicDatabase = koinInject()
+    val repository = remember(database) { PlayHistoryRepository(database, database.dao()) }
 
-    var goalMinutes by remember { mutableIntStateOf(VansycStreakPreferences.getDailyGoalMinutes(context)) }
     var summary by remember { mutableStateOf<VansycStreakSummary?>(null) }
+    var goalMinutes by remember { mutableIntStateOf(VansycStreakPreferences.getDailyGoalMinutes(context)) }
+    var previewLevel by remember { mutableStateOf<VansycStreakLevel?>(null) }
+    var selectedCellIndex by remember { mutableIntStateOf(29) }
+    var tapCount by remember { mutableIntStateOf(0) }
     var isExporting by remember { mutableStateOf(false) }
 
-    LaunchedEffect(repository, goalMinutes) {
+    val burstAnim = remember { Animatable(0f) }
+    val bounceAnim = remember { Animatable(1f) }
+
+    LaunchedEffect(goalMinutes) {
         summary = VansycStreakEngine.compute(context, repository)
     }
 
@@ -564,129 +732,261 @@ fun VansycStreakSheet(
         containerColor = VansycColors.ObsidianBlack,
         contentColor = VansycColors.PureWhite,
     ) {
-        val data = summary
-        if (data == null) {
-            Box(
-                modifier = Modifier.fillMaxWidth().height(260.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                CircularProgressIndicator(color = softAccent)
-            }
-        } else {
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                // Hero Animated Flame + Streak Counter
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            VansycSectionHeader(
+                title = "MUSIC STREAK 3.0",
+                subtitle = "Evolving listening ritual • Tap the flame to ignite",
+            )
+
+            val data = summary
+            if (data == null) {
+                Box(modifier = Modifier.fillMaxWidth().height(180.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = accent)
+                }
+            } else {
+                val activeLevel = previewLevel ?: data.currentLevel
+                val todayProgress = (data.todayMinutes.toFloat() / data.dailyGoalMinutes.coerceAtLeast(1)).coerceIn(0f, 1f)
+
+                // 1. Hero Interactive Kinetic Flame Stage
                 VansycGlassCard(
                     modifier = Modifier.fillMaxWidth(),
                     level = VansycGlassLevel.HIGHLIGHTED,
-                    contentPadding = 20.dp,
+                    contentPadding = 18.dp,
                 ) {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text(
-                            text = "VANSYC STREAK",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = softAccent,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.6.sp,
-                        )
-                        VansycStreakFlame(
-                            streakDays = data.currentStreakDays,
-                            modifier = Modifier.size(96.dp),
-                        )
-                        Text(
-                            text = "${data.currentStreakDays} ${if (data.currentStreakDays == 1) "Day" else "Days"}",
-                            style = MaterialTheme.typography.headlineLarge,
-                            fontWeight = FontWeight.Black,
-                            color = VansycColors.PureWhite,
-                        )
-                        Text(
-                            text = data.currentMilestone?.let { "${it.title} • ${it.subtitle}" }
-                                ?: "Listen ${data.dailyGoalMinutes} min today to ignite your streak",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = softAccent,
-                            textAlign = TextAlign.Center,
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        val progress = (data.todayMinutes.toFloat() / data.dailyGoalMinutes.coerceAtLeast(1)).coerceIn(0f, 1f)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = "Today: ${data.todayMinutes} / ${data.dailyGoalMinutes} min",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = VansycColors.PureWhite,
+                                text = "LEVEL ${activeLevel.level} • ${activeLevel.name.uppercase()}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = activeLevel.midColor,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.4.sp,
                             )
-                            Text(
-                                text = "Best: ${data.longestStreakDays}d",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = VansycColors.SilverMist,
+                            if (previewLevel != null) {
+                                Text(
+                                    text = "Back to Live",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = softAccent,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier =
+                                        Modifier
+                                            .clip(CircleShape)
+                                            .background(accent.copy(alpha = 0.2f))
+                                            .clickable { previewLevel = null }
+                                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                                )
+                            } else if (data.todayGoalReached) {
+                                Text(
+                                    text = "DAILY GOAL MET",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = ComposeColor(0xFF4ADE80),
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                        }
+
+                        Box(
+                            modifier =
+                                Modifier
+                                    .size(164.dp)
+                                    .scale(bounceAnim.value)
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null,
+                                    ) {
+                                        tapCount++
+                                        scope.launch {
+                                            burstAnim.snapTo(0.02f)
+                                            launch { burstAnim.animateTo(1f, tween(520)) }
+                                            bounceAnim.snapTo(0.90f)
+                                            bounceAnim.animateTo(
+                                                1f,
+                                                spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                                            )
+                                        }
+                                    }.testTag("streak_interactive_flame"),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            VansycStreakFlame(
+                                streakDays = data.currentStreakDays,
+                                overrideLevel = activeLevel,
+                                burstProgress = burstAnim.value,
+                                ringProgress = todayProgress,
+                                modifier = Modifier.size(156.dp),
                             )
                         }
-                        LinearProgressIndicator(
-                            progress = { progress },
-                            modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
-                            color = if (data.todayGoalReached) softAccent else accent,
-                            trackColor = VansycColors.PureWhite.copy(alpha = 0.14f),
+
+                        Text(
+                            text = "${data.currentStreakDays} ${if (data.currentStreakDays == 1) "Day" else "Days"}",
+                            style = MaterialTheme.typography.displaySmall,
+                            color = VansycColors.PureWhite,
+                            fontWeight = FontWeight.ExtraBold,
+                        )
+                        Text(
+                            text =
+                                if (previewLevel != null) {
+                                    "Previewing ${activeLevel.name} (${activeLevel.subtitle})"
+                                } else if (data.todayGoalReached) {
+                                    "Flame ignited today! ${data.todayMinutes}m listened • Longest ${data.longestStreakDays}d"
+                                } else {
+                                    "${data.todayMinutes}m / ${data.dailyGoalMinutes}m today • ${(data.dailyGoalMinutes - data.todayMinutes).coerceAtLeast(0)}m to keep flame alive"
+                                },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = VansycColors.SilverMist,
+                            textAlign = TextAlign.Center,
                         )
                     }
                 }
 
-                // Daily Goal Selector
-                VansycGlassCard(modifier = Modifier.fillMaxWidth(), level = VansycGlassLevel.FROSTED) {
-                    VansycSectionHeader(
-                        title = "Daily Listening Goal",
-                        subtitle = "Plays under 20 seconds are filtered automatically for honest tracking",
+                // 2. Interactive 6-Level Evolution Strip (Tap any level to preview animation!)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "FLAME EVOLUTION LEVELS (TAP TO PREVIEW)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = softAccent,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.3.sp,
                     )
-                    Spacer(Modifier.height(8.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        listOf(10, 15, 20, 30, 45).forEach { mins ->
+                        VANSYC_STREAK_LEVELS.forEach { lvl ->
+                            val unlocked = data.currentStreakDays >= lvl.minDays
+                            val selected = activeLevel.level == lvl.level
                             FilterChip(
-                                selected = goalMinutes == mins,
+                                selected = selected,
                                 onClick = {
-                                    goalMinutes = mins
-                                    VansycStreakPreferences.setDailyGoalMinutes(context, mins)
+                                    previewLevel = if (lvl.level == data.currentLevel.level) null else lvl
                                 },
-                                label = { Text("${mins}m") },
-                                modifier = Modifier.testTag("streak_goal_$mins"),
+                                label = {
+                                    Text(
+                                        text = "Lv${lvl.level} ${lvl.name}" + if (unlocked) " ✓" else " (${lvl.minDays}d)",
+                                    )
+                                },
+                                modifier = Modifier.testTag("streak_level_chip_${lvl.level}"),
                             )
                         }
                     }
                 }
 
-                // 30-Day Calendar Heatmap
-                VansycGlassCard(modifier = Modifier.fillMaxWidth(), level = VansycGlassLevel.DEEP) {
-                    VansycSectionHeader(
-                        title = "30-Day Activity Heatmap",
-                        subtitle = "${data.activeDaysLast30} goal days completed in the past 30 days",
+                // 3. 7-Day Weekly Activity Bar Chart
+                VansycGlassCard(modifier = Modifier.fillMaxWidth(), level = VansycGlassLevel.FROSTED, contentPadding = 16.dp) {
+                    Text(
+                        text = "LAST 7 DAYS ACTIVITY",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = softAccent,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.3.sp,
                     )
+                    Spacer(Modifier.height(12.dp))
+                    val last7 = data.calendarCells.takeLast(7)
+                    val maxMins = last7.maxOfOrNull { it.minutes }?.coerceAtLeast(data.dailyGoalMinutes) ?: 20
+                    Row(
+                        modifier = Modifier.fillMaxWidth().height(92.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Bottom,
+                    ) {
+                        last7.forEach { day ->
+                            val fraction = (day.minutes.toFloat() / maxMins.toFloat()).coerceIn(0.08f, 1f)
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Bottom,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text(
+                                    text = "${day.minutes}m",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontSize = 10.sp,
+                                    color = if (day.goalReached) softAccent else VansycColors.SilverMist,
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Box(
+                                    modifier =
+                                        Modifier
+                                            .size(width = 16.dp, height = (54f * fraction).dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(
+                                                if (day.goalReached) {
+                                                    Brush.verticalGradient(listOf(activeLevel.midColor, activeLevel.outerColor))
+                                                } else {
+                                                    Brush.verticalGradient(
+                                                        listOf(
+                                                            ComposeColor.White.copy(alpha = 0.24f),
+                                                            ComposeColor.White.copy(alpha = 0.10f),
+                                                        ),
+                                                    )
+                                                },
+                                            ),
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = day.dayLabel.take(3),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontSize = 10.sp,
+                                    color = if (day.isToday) VansycColors.PureWhite else VansycColors.SilverMist,
+                                    fontWeight = if (day.isToday) FontWeight.Bold else FontWeight.Normal,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 4. Tappable 30-Day Activity Heatmap Calendar
+                VansycGlassCard(modifier = Modifier.fillMaxWidth(), level = VansycGlassLevel.FROSTED, contentPadding = 16.dp) {
+                    val inspected = data.calendarCells.getOrNull(selectedCellIndex) ?: data.calendarCells.lastOrNull()
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "30-DAY CALENDAR (${data.activeDaysLast30}/30)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = softAccent,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.2.sp,
+                        )
+                        inspected?.let { cell ->
+                            Text(
+                                text = "${cell.dateLabel}: ${cell.minutes}m",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (cell.goalReached) activeLevel.midColor else VansycColors.PureWhite,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
                     Spacer(Modifier.height(10.dp))
                     val rows = data.calendarCells.chunked(6)
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        rows.forEach { rowCells ->
+                        rows.forEachIndexed { rIdx, rowCells ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                rowCells.forEach { cell ->
-                                    val cellColor =
+                                rowCells.forEachIndexed { cIdx, cell ->
+                                    val globalIdx = rIdx * 6 + cIdx
+                                    val isSelected = globalIdx == selectedCellIndex
+                                    val bgColor =
                                         when {
-                                            cell.goalReached -> accent
-                                            cell.minutes > 0 -> softAccent.copy(alpha = 0.34f)
-                                            else -> VansycColors.PureWhite.copy(alpha = 0.08f)
+                                            cell.goalReached -> activeLevel.outerColor.copy(alpha = 0.72f)
+                                            cell.minutes > 0 -> activeLevel.outerColor.copy(alpha = 0.28f)
+                                            else -> ComposeColor.White.copy(alpha = 0.06f)
                                         }
                                     Box(
                                         modifier =
@@ -694,19 +994,24 @@ fun VansycStreakSheet(
                                                 .weight(1f)
                                                 .height(34.dp)
                                                 .clip(RoundedCornerShape(10.dp))
-                                                .background(cellColor)
+                                                .background(bgColor)
                                                 .border(
-                                                    width = if (cell.isToday) 1.5.dp else 0.5.dp,
-                                                    color = if (cell.isToday) VansycColors.PureWhite else VansycColors.PureWhite.copy(alpha = 0.12f),
+                                                    width = if (isSelected || cell.isToday) 1.5.dp else 0.5.dp,
+                                                    color =
+                                                        when {
+                                                            isSelected -> VansycColors.PureWhite
+                                                            cell.isToday -> softAccent
+                                                            else -> ComposeColor.White.copy(alpha = 0.10f)
+                                                        },
                                                     shape = RoundedCornerShape(10.dp),
-                                                ),
+                                                ).clickable { selectedCellIndex = globalIdx },
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Text(
-                                            text = cell.dayNumber.toString(),
+                                            text = "${cell.dayNumber}",
                                             style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = if (cell.isToday || cell.goalReached) FontWeight.Bold else FontWeight.Normal,
                                             color = VansycColors.PureWhite,
+                                            fontWeight = if (cell.goalReached || cell.isToday) FontWeight.Bold else FontWeight.Normal,
                                         )
                                     }
                                 }
@@ -715,84 +1020,38 @@ fun VansycStreakSheet(
                     }
                 }
 
-                // 7 Milestone Badges
-                VansycGlassCard(modifier = Modifier.fillMaxWidth(), level = VansycGlassLevel.FROSTED) {
-                    VansycSectionHeader(
-                        title = "Flame Evolution Milestones",
-                        subtitle = data.nextMilestone?.let { "Next unlock: ${it.title} at ${it.days} days" } ?: "All milestones unlocked!",
+                // 5. Daily Listening Goal Picker
+                VansycGlassCard(modifier = Modifier.fillMaxWidth(), level = VansycGlassLevel.SUBTLE, contentPadding = 14.dp) {
+                    Text(
+                        text = "DAILY GOAL TARGET",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = VansycColors.SilverMist,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.2.sp,
                     )
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(8.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        VANSYC_STREAK_MILESTONES.forEach { m ->
-                            val unlocked = data.longestStreakDays >= m.days
-                            Column(
-                                modifier =
-                                    Modifier
-                                        .clip(RoundedCornerShape(16.dp))
-                                        .background(if (unlocked) m.outerColor.copy(alpha = 0.20f) else VansycColors.DeepGraphite)
-                                        .border(
-                                            width = 1.dp,
-                                            color = if (unlocked) m.outerColor else VansycColors.PureWhite.copy(alpha = 0.12f),
-                                            shape = RoundedCornerShape(16.dp),
-                                        ).padding(horizontal = 12.dp, vertical = 10.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                Text(
-                                    text = "${m.days}d",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (unlocked) m.outerColor else VansycColors.MutedSilver,
-                                )
-                                Text(
-                                    text = m.title,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (unlocked) VansycColors.PureWhite else VansycColors.MutedSilver,
-                                )
-                            }
+                        listOf(10, 15, 20, 30, 45, 60).forEach { mins ->
+                            FilterChip(
+                                selected = goalMinutes == mins,
+                                onClick = {
+                                    goalMinutes = mins
+                                    VansycStreakPreferences.setDailyGoalMinutes(context, mins)
+                                },
+                                label = { Text("${mins}m/day") },
+                            )
                         }
                     }
                 }
 
-                // Export / Share 9:16 Streak Card
+                // 6. Export 9:16 Streak Card
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    OutlinedButton(
-                        enabled = !isExporting,
-                        onClick = {
-                            scope.launch {
-                                isExporting = true
-                                val uri =
-                                    runCatching {
-                                        val bmp =
-                                            VansycStreakStoryCardRenderer.renderMilestoneCard(
-                                                summary = data,
-                                                accentArgb = studio.accentPreset.primaryArgb,
-                                                softAccentArgb = studio.accentPreset.softArgb,
-                                            )
-                                        PosterrCompositor.saveToGallery(
-                                            context = context,
-                                            bitmap = bmp,
-                                            filename = "VANSYC_Streak_${data.currentStreakDays}d_${System.currentTimeMillis()}.png",
-                                        )
-                                    }.getOrNull()
-                                isExporting = false
-                                Toast.makeText(
-                                    context,
-                                    if (uri != null) "Saved Streak Card to Pictures/VANSYC" else "Could not save Streak Card",
-                                    Toast.LENGTH_SHORT,
-                                ).show()
-                            }
-                        },
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("streak_save_card"),
-                    ) {
-                        Text(if (isExporting) "Rendering..." else "Save 9:16 Card", color = VansycColors.PureWhite)
-                    }
                     Button(
                         enabled = !isExporting,
                         onClick = {
@@ -800,7 +1059,7 @@ fun VansycStreakSheet(
                                 isExporting = true
                                 runCatching {
                                     val bmp =
-                                        VansycStreakStoryCardRenderer.renderMilestoneCard(
+                                        VansycStreakCardRenderer.renderShareCard(
                                             summary = data,
                                             accentArgb = studio.accentPreset.primaryArgb,
                                             softAccentArgb = studio.accentPreset.softArgb,
@@ -814,12 +1073,35 @@ fun VansycStreakSheet(
                         shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("streak_share_card"),
                     ) {
-                        Text("Share Streak", color = VansycColors.PureWhite, fontWeight = FontWeight.SemiBold)
+                        Text(if (isExporting) "Rendering..." else "Share 9:16 Card", color = VansycColors.PureWhite, fontWeight = FontWeight.Bold)
+                    }
+                    OutlinedButton(
+                        enabled = !isExporting,
+                        onClick = {
+                            scope.launch {
+                                isExporting = true
+                                runCatching {
+                                    val bmp =
+                                        VansycStreakCardRenderer.renderShareCard(
+                                            summary = data,
+                                            accentArgb = studio.accentPreset.primaryArgb,
+                                            softAccentArgb = studio.accentPreset.softArgb,
+                                        )
+                                    PosterrCompositor.saveToGallery(context, bmp, "VANSYC_Streak_${System.currentTimeMillis()}.png")
+                                    Toast.makeText(context, "Saved Streak Card to Gallery", Toast.LENGTH_SHORT).show()
+                                }
+                                isExporting = false
+                            }
+                        },
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("streak_save_card"),
+                    ) {
+                        Text("Save PNG", color = softAccent, fontWeight = FontWeight.SemiBold)
                     }
                 }
-
-                Spacer(Modifier.height(14.dp))
             }
+
+            Spacer(Modifier.height(14.dp))
         }
     }
 }

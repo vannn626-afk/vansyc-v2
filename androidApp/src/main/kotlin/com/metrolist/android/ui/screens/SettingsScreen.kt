@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.StatFs
 import android.provider.Settings
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -66,8 +67,14 @@ import com.metrolist.android.ui.screens.settings.PlaybackBenchmarkSettingsScreen
 import com.metrolist.android.ui.screens.settings.StorageSettingsScreen
 import com.metrolist.android.ui.screens.settings.UpdateDetailsScreen
 import com.metrolist.android.ui.screens.settings.UpdatesScreen
+import com.metrolist.android.ui.vansyc.VansycAppIconStudioSheet
+import com.metrolist.android.ui.vansyc.VansycDrawableImage
 import com.metrolist.android.ui.vansyc.VansycGlassPillButton
+import com.metrolist.android.ui.vansyc.VansycLyricMakerDialog
+import com.metrolist.android.ui.vansyc.VansycSettingsDashboard
+import com.metrolist.android.ui.vansyc.VansycStreakSheet
 import com.metrolist.android.ui.vansyc.VansycStudioSheet
+import com.metrolist.android.ui.vansyc.VansycWeeklyRecapDialog
 import com.metrolist.android.update.AppUpdateManager
 import com.metrolist.android.update.AppUpdateState
 import com.metrolist.android.utils.AppFontManager
@@ -140,8 +147,13 @@ fun SettingsScreen(
 ) {
     val pageViewModels = rememberViewModelStoreProvider()
     var currentPage by remember { mutableStateOf<SettingsPageId?>(initialPage) }
+    var showAllAdvancedSettings by remember { mutableStateOf(false) }
     var showVansycStudio by remember { mutableStateOf(false) }
     var showIslandSetup by remember { mutableStateOf(false) }
+    var showAppIconStudio by remember { mutableStateOf(false) }
+    var showLyricMaker by remember { mutableStateOf(false) }
+    var showWeeklyRecap by remember { mutableStateOf(false) }
+    var showStreakSheet by remember { mutableStateOf(false) }
     val formatFileSize = rememberFileSizeFormatter()
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
@@ -195,9 +207,9 @@ fun SettingsScreen(
                 preview = {
                     Box(Modifier.size(44.dp).clip(RoundedCornerShape(10.dp))) {
                         icon.previewBackgroundRes?.let { background ->
-                            Image(painterResource(background), contentDescription = null, modifier = Modifier.matchParentSize())
+                            VansycDrawableImage(resId = background, contentDescription = null, modifier = Modifier.matchParentSize())
                         }
-                        Image(painterResource(icon.previewRes), contentDescription = null, modifier = Modifier.matchParentSize())
+                        VansycDrawableImage(resId = icon.previewRes, contentDescription = null, modifier = Modifier.matchParentSize())
                     }
                 },
             )
@@ -389,50 +401,84 @@ fun SettingsScreen(
         if (fallback.resolveActivity(context.packageManager) != null) context.startActivity(fallback)
     }
 
+    val computedStorageSummary =
+        if (isCalculatingCacheSize) {
+            stringResource(Res.string.calculating)
+        } else {
+            stringResource(
+                Res.string.settings_storage_summary,
+                formatFileSize(totalCacheSize),
+                formatFileSize(freeStorageSize),
+            )
+        }
+    val computedUpdateSummary =
+        if (
+            appUpdateState is AppUpdateState.Available ||
+            appUpdateState is AppUpdateState.Downloading ||
+            appUpdateState is AppUpdateState.Downloaded ||
+            (appUpdateState as? AppUpdateState.Error)?.release != null
+        ) {
+            stringResource(Res.string.settings_updates_available_description)
+        } else {
+            stringResource(Res.string.updates_no_updates)
+        }
+
+    val showVansycHub = initialPage == null && currentPage == null && !showAllAdvancedSettings
+    BackHandler(enabled = initialPage == null && (currentPage != null || showAllAdvancedSettings)) {
+        currentPage = null
+        showAllAdvancedSettings = false
+    }
+
     Box(Modifier.fillMaxSize()) {
-        SharedSettingsScreen(
-            host =
-                SharedSettingsHost(
-                    platform = SettingsPlatform.ANDROID,
-                    lyricsPreview = { modifier ->
-                        val viewModel: PlayerViewModel = koinInject()
-                        val castState = playerConnection?.castState?.collectAsState()?.value
-                        PlayerLyricsSettingsPreview(
-                            viewModel = viewModel,
-                            modifier = modifier,
-                            isCasting = castState?.isConnected == true,
-                            isBuffering = castState?.isBuffering == true,
-                        )
-                    },
-                    rememberMetroEqProfilePicker = { onPicked -> rememberMetroEqProfilePicker(onPicked) },
-                    onClose = onNavigateBack,
-                    onOpenArtist = onNavigateToArtist,
-                    homeSections = settingsHomeSections(homeState),
-                    onHomeSectionVisibilityChanged = SharedPreferences.shared::toggleHomeSectionVisibility,
-                    bottomContentPadding = miniPlayerInset,
-                    storageSummary =
-                        if (isCalculatingCacheSize) {
-                            stringResource(Res.string.calculating)
-                        } else {
-                            stringResource(
-                                Res.string.settings_storage_summary,
-                                formatFileSize(totalCacheSize),
-                                formatFileSize(freeStorageSize),
+        if (showVansycHub) {
+            VansycSettingsDashboard(
+                storageSummary = computedStorageSummary,
+                updateSummary = computedUpdateSummary,
+                bottomPadding = miniPlayerInset,
+                onNavigateBack = onNavigateBack,
+                onOpenPage = { page -> currentPage = page },
+                onOpenAllAdvancedSettings = { showAllAdvancedSettings = true },
+                onOpenStudio = { showVansycStudio = true },
+                onOpenAppIconStudio = { showAppIconStudio = true },
+                onOpenPosterr = onNavigateToPosterr,
+                onOpenLyricMaker = { showLyricMaker = true },
+                onOpenWeeklyRecap = { showWeeklyRecap = true },
+                onOpenStreak = { showStreakSheet = true },
+                onOpenIslandSetup = { showIslandSetup = true },
+                onOpenSupportedLinks = ::openSupportedLinks,
+            )
+        } else {
+            SharedSettingsScreen(
+                host =
+                    SharedSettingsHost(
+                        platform = SettingsPlatform.ANDROID,
+                        lyricsPreview = { modifier ->
+                            val viewModel: PlayerViewModel = koinInject()
+                            val castState = playerConnection?.castState?.collectAsState()?.value
+                            PlayerLyricsSettingsPreview(
+                                viewModel = viewModel,
+                                modifier = modifier,
+                                isCasting = castState?.isConnected == true,
+                                isBuffering = castState?.isBuffering == true,
                             )
                         },
-                    updateSummary =
-                        if (
-                            appUpdateState is AppUpdateState.Available ||
-                            appUpdateState is AppUpdateState.Downloading ||
-                            appUpdateState is AppUpdateState.Downloaded ||
-                            (appUpdateState as? AppUpdateState.Error)?.release != null
-                        ) {
-                            stringResource(Res.string.settings_updates_available_description)
-                        } else {
-                            stringResource(Res.string.updates_no_updates)
+                        rememberMetroEqProfilePicker = { onPicked -> rememberMetroEqProfilePicker(onPicked) },
+                        onClose = {
+                            if (initialPage == null) {
+                                currentPage = null
+                                showAllAdvancedSettings = false
+                            } else {
+                                onNavigateBack()
+                            }
                         },
-                    availablePages = availablePages,
-                    initialPage = initialPage,
+                        onOpenArtist = onNavigateToArtist,
+                        homeSections = settingsHomeSections(homeState),
+                        onHomeSectionVisibilityChanged = SharedPreferences.shared::toggleHomeSectionVisibility,
+                        bottomContentPadding = miniPlayerInset,
+                        storageSummary = computedStorageSummary,
+                        updateSummary = computedUpdateSummary,
+                        availablePages = availablePages,
+                        initialPage = currentPage ?: initialPage,
                     externalPages = setOf(SettingsPageId.SUPPORTED_LINKS),
                     onPageChanged = { page ->
                         if (page != currentPage) {
@@ -596,21 +642,7 @@ fun SettingsScreen(
                         }
                     },
                 ),
-            modifier = Modifier.fillMaxSize(),
-        )
-
-        if (currentPage == null) {
-            VansycGlassPillButton(
-                label = "Vansyc Studio",
-                icon = MetrolistIcons.Outlined.Tune,
-                highlighted = true,
-                testTagName = "settings_open_vansyc_studio",
-                onClick = { showVansycStudio = true },
-                modifier =
-                    Modifier
-                        .align(Alignment.BottomEnd)
-                        .navigationBarsPadding()
-                        .padding(end = 16.dp, bottom = miniPlayerInset + 16.dp),
+                modifier = Modifier.fillMaxSize(),
             )
         }
     }
@@ -626,6 +658,28 @@ fun SettingsScreen(
 
     if (showIslandSetup) {
         VansycIslandSetupSheet(onDismiss = { showIslandSetup = false })
+    }
+
+    if (showAppIconStudio) {
+        VansycAppIconStudioSheet(onDismiss = { showAppIconStudio = false })
+    }
+
+    if (showLyricMaker) {
+        val activeSong = playerConnection?.currentSong?.collectAsState()?.value
+        VansycLyricMakerDialog(
+            initialTitle = activeSong?.title.orEmpty(),
+            initialArtist = activeSong?.artists?.joinToString(", ") { it.name }.orEmpty(),
+            initialArtworkUrl = activeSong?.thumbnail,
+            onDismiss = { showLyricMaker = false },
+        )
+    }
+
+    if (showWeeklyRecap) {
+        VansycWeeklyRecapDialog(onDismiss = { showWeeklyRecap = false })
+    }
+
+    if (showStreakSheet) {
+        VansycStreakSheet(onDismiss = { showStreakSheet = false })
     }
 }
 

@@ -2,7 +2,8 @@
 set -euo pipefail
 
 # Restores upstream Metrolist :shared module and exact settings.gradle.kts if missing
-# (for example, when repository upload was truncated) and applies VANSYC's :shared overlay.
+# (for example, when repository upload was truncated) and applies VANSYC 3.0's :shared overlay
+# and complete user-facing branding cleanup across all localized string catalogs.
 
 UPSTREAM_REPO="https://github.com/MetrolistGroup/Metrolist.git"
 
@@ -28,10 +29,10 @@ PYEOF
     fi
 fi
 
-# 1. Install VansycTheme.kt into :shared if missing
+# 1. Always install latest VansycTheme.kt into :shared
 THEME_TARGET="shared/src/commonMain/kotlin/com/metrolist/shared/ui/theme/VansycTheme.kt"
-if [ -d "shared/src/commonMain/kotlin/com/metrolist/shared/ui/theme" ] && [ ! -f "$THEME_TARGET" ]; then
-    echo ">>> Memasang VansycTheme.kt ke :shared..."
+if [ -d "shared/src/commonMain/kotlin/com/metrolist/shared/ui/theme" ]; then
+    echo ">>> Memasang VansycTheme.kt terbaru ke :shared..."
     cp -f scripts/vansyc-shared-overlay/VansycTheme.kt "$THEME_TARGET"
 fi
 
@@ -55,7 +56,6 @@ if "class Posterr" not in text and "object Posterr" not in text:
         "        val seedSongIds: List<String> = emptyList(),\n"
         f"    ) : {super_clause}\n"
     )
-    # Find the sealed interface/class Screen block and insert before its closing brace
     m = re.search(r"\bsealed\s+(?:interface|class)\s+Screen\b[^{]*\{", text)
     if m:
         depth = 0
@@ -80,7 +80,6 @@ if "class Posterr" not in text and "object Posterr" not in text:
 else:
     print(">>> Screen.Posterr sudah ada di Screen.kt")
 
-# Also register Screen.Posterr in any SerializersModule that lists Screen.Storage
 nav_dir = path.parent
 for kt_file in nav_dir.glob("*.kt"):
     content = kt_file.read_text(encoding="utf-8")
@@ -97,18 +96,22 @@ for kt_file in nav_dir.glob("*.kt"):
 PYEOF
 fi
 
-# 3. Merge VANSYC string keys into shared/src/commonMain/composeResources/values/strings.xml
-STRINGS_FILE="shared/src/commonMain/composeResources/values/strings.xml"
+# 3. Merge VANSYC string keys into base values/strings.xml AND scrub user-facing Metrolist branding
+#    across ALL localized values*/strings.xml catalogs (preserving GPL/license/URL attribution).
+RES_DIR="shared/src/commonMain/composeResources"
+STRINGS_FILE="$RES_DIR/values/strings.xml"
 OVERLAY_STRINGS="scripts/vansyc-shared-overlay/vansyc_strings.xml"
 if [ -f "$STRINGS_FILE" ] && [ -f "$OVERLAY_STRINGS" ]; then
-    python3 - "$STRINGS_FILE" "$OVERLAY_STRINGS" <<'PYEOF'
-import sys
+    python3 - "$RES_DIR" "$OVERLAY_STRINGS" <<'PYEOF'
+import re, sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-base_path = Path(sys.argv[1])
+res_dir = Path(sys.argv[1])
 overlay_path = Path(sys.argv[2])
+base_path = res_dir / "values" / "strings.xml"
 
+# 3a. Merge missing VANSYC keys into base English strings.xml
 base_text = base_path.read_text(encoding="utf-8")
 base_root = ET.fromstring(base_text)
 existing_keys = {el.attrib.get("name") for el in base_root.findall("string")}
@@ -127,9 +130,49 @@ if to_add:
         merged = base_text[:idx] + "\n    <!-- VANSYC Overlay Strings -->\n" + "\n".join(to_add) + "\n" + base_text[idx:]
         base_path.write_text(merged, encoding="utf-8")
         print(f">>> Menambahkan {len(to_add)} string VANSYC ke {base_path}")
-else:
-    print(">>> Semua string VANSYC sudah ada di strings.xml")
+
+# 3b. Rebrand user-facing Metrolist strings to VANSYC across ALL values*/strings.xml
+EXACT_OVERRIDES = {
+    "app_name": "VANSYC",
+    "side_menu_welcome": "WELCOME TO VANSYC",
+    "welcome_to_metrolist": "WELCOME TO VANSYC",
+    "about_metrolist": "ABOUT VANSYC",
+    "settings_about": "ABOUT VANSYC",
+    "about": "ABOUT VANSYC",
+}
+
+PRESERVE_KEY_SUBSTRINGS = ("license", "gpl", "copyright", "github", "source_code", "contributors", "acknowledg")
+
+def replace_user_facing_brand(key: str, text: str) -> str:
+    if key in EXACT_OVERRIDES:
+        return EXACT_OVERRIDES[key]
+    lower_key = key.lower()
+    if any(p in lower_key for p in PRESERVE_KEY_SUBSTRINGS):
+        return text
+    if "http://" in text or "https://" in text or "github.com" in text or "GPL" in text:
+        return text
+    # Replace standalone Metrolist brand text while preserving placeholders
+    updated = re.sub(r"\bMetrolist\b", "VANSYC", text)
+    updated = re.sub(r"\bMETROLIST\b", "VANSYC", updated)
+    return updated
+
+string_tag_re = re.compile(r'(<string\s+name="([^"]+)"[^>]*>)(.*?)(</string>)', re.DOTALL)
+touched_files = 0
+for strings_xml in sorted(res_dir.glob("values*/strings.xml")):
+    original = strings_xml.read_text(encoding="utf-8")
+    def _sub(match):
+        open_tag, key, body, close_tag = match.groups()
+        new_body = replace_user_facing_brand(key, body)
+        return f"{open_tag}{new_body}{close_tag}"
+    rebranded = string_tag_re.sub(_sub, original)
+    if rebranded != original:
+        # Validate XML before writing so we never break resource compilation
+        ET.fromstring(rebranded)
+        strings_xml.write_text(rebranded, encoding="utf-8")
+        touched_files += 1
+
+print(f">>> Branding VANSYC 3.0 diterapkan ke {touched_files} katalog strings.xml di :shared.")
 PYEOF
 fi
 
-echo ">>> Modul :shared dan overlay VANSYC siap untuk build."
+echo ">>> Modul :shared dan overlay VANSYC 3.0 siap untuk build."

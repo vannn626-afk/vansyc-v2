@@ -94,6 +94,7 @@ import com.metrolist.android.ui.vansyc.VansycGlassCard
 import com.metrolist.android.ui.vansyc.VansycGlassLevel
 import com.metrolist.android.ui.vansyc.VansycGlassPillButton
 import com.metrolist.android.ui.vansyc.VansycLogoMark
+import com.metrolist.android.ui.vansyc.VansycLyricMakerDialog
 import com.metrolist.android.ui.vansyc.VansycMusicJournalSheet
 import com.metrolist.android.ui.vansyc.VansycStreakEngine
 import com.metrolist.android.ui.vansyc.VansycStreakFlame
@@ -221,6 +222,7 @@ fun HomeScreen(
     var showStreakSheet by remember { mutableStateOf(false) }
     var showAppIconStudioSheet by remember { mutableStateOf(false) }
     var showJournalSheet by remember { mutableStateOf(false) }
+    var showLyricMakerDialog by remember { mutableStateOf(false) }
     var currentStreakDays by remember { mutableStateOf(0) }
     val historyRepository = remember(database) { PlayHistoryRepository(database, database.dao()) }
     LaunchedEffect(historyRepository, currentSong.value?.id) {
@@ -400,6 +402,7 @@ fun HomeScreen(
                                     onOpenStreak = { showStreakSheet = true },
                                     onOpenAppIcons = { showAppIconStudioSheet = true },
                                     onOpenJournal = { showJournalSheet = true },
+                                    onOpenLyricMaker = { showLyricMakerDialog = true },
                                     onOpenPosterr = onNavigateToPosterr,
                                     onOpenIsland = { showIslandSetupSheet = true },
                                     onOpenVisualizer = { showVisualizerSheet = true },
@@ -597,6 +600,16 @@ fun HomeScreen(
         )
     }
 
+    if (showLyricMakerDialog) {
+        val activeSong = currentSong.value
+        VansycLyricMakerDialog(
+            initialTitle = activeSong?.title.orEmpty(),
+            initialArtist = activeSong?.artists?.joinToString(", ") { it.name }.orEmpty(),
+            initialArtworkUrl = activeSong?.thumbnail,
+            onDismiss = { showLyricMakerDialog = false },
+        )
+    }
+
     PopupVisibility(visible = rootActive && showSpeedDialSurpriseMenu) {
         HomeSpeedDialSurpriseMenu(
             isPinned = uiState.speedDialSurprisePinned,
@@ -653,6 +666,7 @@ private fun VansycHomeHeroSection(
     onOpenStreak: () -> Unit,
     onOpenAppIcons: () -> Unit,
     onOpenJournal: () -> Unit,
+    onOpenLyricMaker: () -> Unit,
     onOpenPosterr: () -> Unit,
     onOpenIsland: () -> Unit,
     onOpenVisualizer: () -> Unit,
@@ -694,7 +708,7 @@ private fun VansycHomeHeroSection(
                         VansycLogoMark(modifier = Modifier.size(30.dp), tint = softAccent)
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "VANSYC 2.0 • LEOVAN STUDIO",
+                                text = "VANSYC 3.0 • LEOVAN STUDIO",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = softAccent,
                                 fontWeight = FontWeight.Bold,
@@ -810,11 +824,17 @@ private fun VansycHomeHeroSection(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 VansycGlassPillButton(
-                    label = "Studio 2.0",
+                    label = "Studio 3.0",
                     icon = MetrolistIcons.Outlined.Tune,
                     highlighted = true,
                     testTagName = "home_dock_studio",
                     onClick = onOpenStudio,
+                )
+                VansycGlassPillButton(
+                    label = "Lyric Maker",
+                    icon = MetrolistIcons.Outlined.Edit,
+                    testTagName = "home_dock_lyric_maker",
+                    onClick = onOpenLyricMaker,
                 )
                 VansycGlassPillButton(
                     label = "Weekly Recap",
