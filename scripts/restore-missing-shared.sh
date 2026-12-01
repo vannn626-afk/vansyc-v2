@@ -5,19 +5,13 @@ set -euo pipefail
 # (for example, when repository upload was truncated) and applies VANSYC's :shared overlay.
 
 UPSTREAM_REPO="https://github.com/MetrolistGroup/Metrolist.git"
-APP_VERSION="$(grep -E '^appVersion=' gradle.properties 2>/dev/null | head -n 1 | cut -d'=' -f2 | tr -d '[:space:]' || true)"
 
 if [ ! -f "shared/build.gradle.kts" ]; then
-    echo ">>> Modul :shared tidak ditemukan. Mengambil basis upstream Metrolist (${APP_VERSION:-main})..."
+    echo ">>> Modul :shared tidak ditemukan. Mengambil branch utama upstream Metrolist..."
     TMP_DIR="$(mktemp -d)"
     trap 'rm -rf "$TMP_DIR"' EXIT
 
-    if [ -n "$APP_VERSION" ] && git clone --depth 1 --branch "v${APP_VERSION}" "$UPSTREAM_REPO" "$TMP_DIR/upstream" 2>/dev/null; then
-        echo ">>> Berhasil mengambil tag upstream v${APP_VERSION}"
-    else
-        echo ">>> Tag v${APP_VERSION:-none} tidak ditemukan, mengambil branch default upstream..."
-        git clone --depth 1 "$UPSTREAM_REPO" "$TMP_DIR/upstream"
-    fi
+    git clone --depth 1 "$UPSTREAM_REPO" "$TMP_DIR/upstream"
 
     rm -rf shared
     cp -a "$TMP_DIR/upstream/shared" ./shared

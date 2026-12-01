@@ -26,4 +26,11 @@
     <string name="posterr_segmenting">Segmenting subject on-device...</string>
     <string name="posterr_share">Share Posterr</string>
     <string name="posterr_title">Vansyc Posterr</string>
+    <string name="widget_duration_hours">%1$s:%2$s:%3$s</string>
+    <string name="widget_duration_minutes">%1$s:%2$s</string>
+    <string name="widget_expressive_description">Adaptive Liquid Glass playback widget with progress and quick controls</string>
+    <string name="widget_expressive_player">VANSYC Expressive Player</string>
+    <string name="widget_play_item">Play %1$s</string>
+    <string name="widget_time_pair">%1$s / %2$s</string>
+    <string name="widget_track_description">%1$s by %2$s</string>
 </resources>
