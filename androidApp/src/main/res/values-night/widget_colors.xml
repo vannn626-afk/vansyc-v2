@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- VANSYC Liquid Glass dark widget scheme (Obsidian Black & Electric Blue) -->
+    <color name="widget_surface">#E6111319</color>
+    <color name="widget_surface_highest">#EB1D212B</color>
+    <color name="widget_on_surface">#FFFFFF</color>
+    <color name="widget_on_surface_variant">#BFC5D1</color>
+    <color name="widget_primary">#3B82F6</color>
+    <color name="widget_on_primary">#FFFFFF</color>
+    <color name="widget_primary_container">#263B82F6</color>
+    <color name="widget_on_primary_container">#60A5FA</color>
+    <color name="widget_secondary_container">#CC17191F</color>
+    <color name="widget_on_secondary_container">#FFFFFF</color>
+    <color name="widget_tertiary">#60A5FA</color>
+    <color name="widget_on_tertiary">#08090C</color>
+    <color name="widget_tertiary_container">#2660A5FA</color>
+    <color name="widget_on_tertiary_container">#FFFFFF</color>
+</resources>

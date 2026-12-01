@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- VANSYC Liquid Glass light widget scheme (fallback for Android &lt; 12) -->
+    <color name="widget_surface">#F2F5FA</color>
+    <color name="widget_surface_highest">#E3E9F3</color>
+    <color name="widget_on_surface">#08090C</color>
+    <color name="widget_on_surface_variant">#4B5565</color>
+    <color name="widget_primary">#3B82F6</color>
+    <color name="widget_on_primary">#FFFFFF</color>
+    <color name="widget_primary_container">#DBEAFE</color>
+    <color name="widget_on_primary_container">#0F2958</color>
+    <color name="widget_secondary_container">#E6ECF6</color>
+    <color name="widget_on_secondary_container">#17191F</color>
+    <color name="widget_tertiary">#60A5FA</color>
+    <color name="widget_on_tertiary">#FFFFFF</color>
+    <color name="widget_tertiary_container">#E0F2FE</color>
+    <color name="widget_on_tertiary_container">#0C2D48</color>
+</resources>
