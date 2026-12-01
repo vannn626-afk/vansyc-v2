@@ -1021,7 +1021,7 @@ fun VansycStreakSheet(
                 }
 
                 // 5. Daily Listening Goal Picker
-                VansycGlassCard(modifier = Modifier.fillMaxWidth(), level = VansycGlassLevel.SUBTLE, contentPadding = 14.dp) {
+                VansycGlassCard(modifier = Modifier.fillMaxWidth(), level = VansycGlassLevel.CLEAR, contentPadding = 14.dp) {
                     Text(
                         text = "DAILY GOAL TARGET",
                         style = MaterialTheme.typography.labelSmall,

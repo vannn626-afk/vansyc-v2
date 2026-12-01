@@ -392,7 +392,7 @@ private fun SongPickerList(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .vansycSurfaceGlass(level = VansycGlassLevel.SUBTLE, shape = RoundedCornerShape(16.dp))
+                        .vansycSurfaceGlass(level = VansycGlassLevel.CLEAR, shape = RoundedCornerShape(16.dp))
                         .clip(RoundedCornerShape(16.dp))
                         .clickable { onPick(song) }
                         .padding(10.dp)
@@ -426,7 +426,7 @@ private fun SongPickerList(
                 Icon(
                     imageVector = MetrolistIcons.Default.Add,
                     contentDescription = "Add to poster",
-                    tint = VansycColors.ElectricBlueSoft,
+                    tint = VansycColors.SoftBlue,
                     modifier = Modifier.size(22.dp),
                 )
             }
@@ -445,7 +445,7 @@ private fun GroupPickerRow(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .vansycSurfaceGlass(level = VansycGlassLevel.SUBTLE, shape = RoundedCornerShape(16.dp))
+                .vansycSurfaceGlass(level = VansycGlassLevel.CLEAR, shape = RoundedCornerShape(16.dp))
                 .clip(RoundedCornerShape(16.dp))
                 .clickable(onClick = onClick)
                 .padding(10.dp),

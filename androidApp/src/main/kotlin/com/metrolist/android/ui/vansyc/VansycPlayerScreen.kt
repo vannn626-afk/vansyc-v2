@@ -169,8 +169,7 @@ fun VansycPlayerScreen(
     val softAccent = studio.accentPreset.softColor
 
     val uiState by viewModel.uiState.collectAsState()
-    val connSong = playerConnection?.currentSong?.collectAsState()?.value
-    val activeSong: SongItem? = connSong ?: uiState.currentSong
+    val activeSong: SongItem? = playerConnection?.currentSong?.collectAsState()?.value
     val isPlaying = playerConnection?.isPlaying?.collectAsState()?.value == true
     val positionMs = playerConnection?.currentPosition?.collectAsState()?.value ?: 0L
     val durationMs = (playerConnection?.duration?.collectAsState()?.value ?: 0L).coerceAtLeast(1L)
@@ -668,7 +667,7 @@ fun VansycPlayerScreen(
                                     Modifier
                                         .fillMaxWidth()
                                         .vansycSurfaceGlass(
-                                            level = if (isCurrent) VansycGlassLevel.HIGHLIGHTED else VansycGlassLevel.SUBTLE,
+                                            level = if (isCurrent) VansycGlassLevel.HIGHLIGHTED else VansycGlassLevel.CLEAR,
                                             shape = RoundedCornerShape(16.dp),
                                         ).clip(RoundedCornerShape(16.dp))
                                         .clickable {

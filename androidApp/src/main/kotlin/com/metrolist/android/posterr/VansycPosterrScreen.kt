@@ -1275,7 +1275,7 @@ private fun PosterrLandingScreen(
             subtitle = if (savedPosters.isEmpty()) "Your exported posters will appear here" else "${savedPosters.size} saved locally on device",
         )
         if (savedPosters.isEmpty()) {
-            VansycGlassCard(modifier = Modifier.fillMaxWidth(), level = VansycGlassLevel.SUBTLE, contentPadding = 18.dp) {
+            VansycGlassCard(modifier = Modifier.fillMaxWidth(), level = VansycGlassLevel.CLEAR, contentPadding = 18.dp) {
                 Text(
                     text = "No posters saved yet. Create and save a poster above to build your personal Posterr gallery.",
                     style = MaterialTheme.typography.bodySmall,
@@ -1382,7 +1382,7 @@ private fun LayerDiagramChip(
     label: String,
     modifier: Modifier = Modifier,
     highlighted: Boolean = false,
-    accent: Color = VansycColors.ElectricBlueSoft,
+    accent: Color = VansycColors.SoftBlue,
 ) {
     Column(
         modifier =
@@ -1416,7 +1416,7 @@ private fun TutorialStepCard(
     title: String,
     body: String,
 ) {
-    VansycGlassCard(modifier = Modifier.fillMaxWidth(), level = VansycGlassLevel.SUBTLE, contentPadding = 14.dp) {
+    VansycGlassCard(modifier = Modifier.fillMaxWidth(), level = VansycGlassLevel.CLEAR, contentPadding = 14.dp) {
         Text(text = title, style = MaterialTheme.typography.titleSmall, color = VansycColors.PureWhite, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(4.dp))
         Text(text = body, style = MaterialTheme.typography.bodySmall, color = VansycColors.SilverMist)
