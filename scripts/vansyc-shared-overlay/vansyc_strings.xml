@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vansyc_capsule_title">Vansyc Island</string>
+    <string name="island_always_show">Show inside app</string>
+    <string name="island_enable_title">Enable Vansyc Island</string>
+    <string name="island_grant_permission">Grant Overlay Permission</string>
+    <string name="island_oem_hint">Tip: Drag the compact island pill directly to align with your camera cutout, or swipe up to dismiss.</string>
+    <string name="island_offset_x">Horizontal Offset</string>
+    <string name="island_offset_y">Vertical Offset</string>
+    <string name="island_permission_granted">Overlay permission is active. Vansyc Island is ready across all apps.</string>
+    <string name="island_permission_missing">Allow Display over other apps so Vansyc Island can float above any screen.</string>
+    <string name="island_preview_button">Preview Island</string>
+    <string name="island_reset_position">Reset Position</string>
+    <string name="island_width">Compact Width</string>
+    <string name="posterr_brush_add">Restore</string>
+    <string name="posterr_brush_remove">Erase</string>
+    <string name="posterr_create">Create Posterr</string>
+    <string name="posterr_empty_hint">Pick a photo to automatically separate the subject and layer translucent music cards behind them.</string>
+    <string name="posterr_export">Save to Gallery</string>
+    <string name="posterr_mode_cards">Cards</string>
+    <string name="posterr_mode_mask">Mask</string>
+    <string name="posterr_pick_photo">Pick Photo</string>
+    <string name="posterr_pick_tracks">Tracks</string>
+    <string name="posterr_saved_gallery">Saved to Pictures/VANSYC</string>
+    <string name="posterr_segmentation_failed">Could not segment subject. Use the Mask brush to refine manually.</string>
+    <string name="posterr_segmenting">Segmenting subject on-device...</string>
+    <string name="posterr_share">Share Posterr</string>
+    <string name="posterr_title">Vansyc Posterr</string>
+</resources>

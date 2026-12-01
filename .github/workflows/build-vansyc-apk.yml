@@ -1,0 +1,99 @@
+name: Build APK VANSYC
+
+on:
+  workflow_dispatch:
+    inputs:
+      tipe_apk:
+        description: Pilih jenis APK (debug paling cepat & langsung bisa di-install)
+        type: choice
+        options:
+          - debug
+          - release-auto-sign
+        default: debug
+
+jobs:
+  build-apk:
+    name: Build VANSYC APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Ambil source code
+        uses: actions/checkout@v4
+
+      - name: Pulihkan modul shared & patch VANSYC (jika belum ada di repo)
+        run: bash scripts/restore-missing-shared.sh
+
+      - name: Ambil submodule metroproto & libopus yang kosong di ZIP
+        run: |
+          if [ ! -d "metroproto" ] || [ -z "$(ls -A metroproto 2>/dev/null)" ]; then
+            rm -rf metroproto
+            git clone --depth 1 https://github.com/MetrolistGroup/metroproto.git metroproto
+          fi
+          if [ ! -f "opusDecoder/src/main/jni/libopus/CMakeLists.txt" ]; then
+            rm -rf opusDecoder/src/main/jni/libopus
+            git clone --depth 1 https://github.com/xiph/opus.git opusDecoder/src/main/jni/libopus
+          fi
+
+      - name: Pasang JDK 25
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '25'
+          check-latest: true
+
+      - name: Siapkan Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+
+      - name: Siapkan Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          packages: platform-tools
+
+      - name: Setujui lisensi SDK & izin gradlew
+        run: |
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          chmod +x gradlew
+          sed '/^org.gradle.java.home=/d' gradle.properties > gradle.properties.tmp
+          mv gradle.properties.tmp gradle.properties
+
+      - name: Buat keystore sementara (khusus release-auto-sign)
+        if: inputs.tipe_apk == 'release-auto-sign'
+        run: |
+          keytool -genkeypair -v \
+            -keystore /tmp/vansyc-temp.jks \
+            -alias vansyc \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass vansyc123 -keypass vansyc123 \
+            -dname "CN=VANSYC, OU=Leovan Studio, O=Leovan Studio, C=ID"
+
+      - name: Compile APK VANSYC
+        env:
+          SENTRY_IGNORE_ERRORS: 'true'
+          KEYSTORE_PATH: ${{ inputs.tipe_apk == 'release-auto-sign' && '/tmp/vansyc-temp.jks' || '' }}
+          KEYSTORE_PASSWORD: ${{ inputs.tipe_apk == 'release-auto-sign' && 'vansyc123' || '' }}
+          KEY_ALIAS: ${{ inputs.tipe_apk == 'release-auto-sign' && 'vansyc' || '' }}
+          KEY_PASSWORD: ${{ inputs.tipe_apk == 'release-auto-sign' && 'vansyc123' || '' }}
+        run: |
+          if [ "${{ inputs.tipe_apk }}" = "release-auto-sign" ]; then
+            ./gradlew :androidApp:assembleRelease --no-daemon --no-configuration-cache --console=plain \
+              -x :androidApp:lintVitalRelease \
+              "-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC -Dfile.encoding=UTF-8"
+          else
+            ./gradlew :androidApp:assembleDebug --no-daemon --no-configuration-cache --console=plain \
+              "-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC -Dfile.encoding=UTF-8"
+          fi
+
+      - name: Kumpulkan file APK
+        run: |
+          mkdir -p hasil-apk
+          find androidApp/build/outputs/apk -name "*.apk" -exec cp {} hasil-apk/ \;
+          ls -lh hasil-apk/
+
+      - name: Upload APK untuk di-download
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: VANSYC-APK-${{ inputs.tipe_apk }}
+          path: hasil-apk/*.apk
+          if-no-files-found: error
+          retention-days: 7
