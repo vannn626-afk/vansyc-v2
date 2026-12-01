@@ -5,6 +5,7 @@
 
 package com.metrolist.android.ui.vansyc
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -37,28 +38,35 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.metrolist.android.playback.LocalPlayerConnection
+import com.metrolist.android.posterr.PosterrCompositor
 import com.metrolist.shared.settings.MiniPlayerType
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.settings.ThemeMode
 import com.metrolist.shared.ui.icons.MetrolistIcons
+import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * VANSYC Studio: Unified customization center where every control directly drives
- * real app appearance, Liquid Glass depth, accent, navigation, player, lyrics, visualizer,
- * widgets, and Vansyc Island behavior.
+ * VANSYC Studio 2.0: Unified Liquid Glass control hub for appearance, audio quick-controls,
+ * Weekly Recap, Listening Streak, App Icon Studio, Music Journal, Now-Playing Story Cards,
+ * Vansyc Island 2.0, and Posterr 2.0 Studio.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -69,6 +77,9 @@ fun VansycStudioSheet(
     onOpenPosterr: () -> Unit,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val playerConnection = LocalPlayerConnection.current
+    val currentSong = playerConnection?.currentSong?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(null) }
     val studio = rememberVansycStudioConfig()
     val accent = studio.accentPreset.primaryColor
     val softAccent = studio.accentPreset.softColor
@@ -81,6 +92,14 @@ fun VansycStudioSheet(
     var miniPlayerType by remember { mutableStateOf(Settings.shared.miniPlayerType) }
     var lyricsTranslations by remember { mutableStateOf(Settings.shared.lyricsShowTranslations) }
     var lyricsRomanization by remember { mutableStateOf(Settings.shared.lyricsRomanizationEnabled) }
+    var playbackSpeed by remember { mutableFloatStateOf(Settings.shared.playbackSpeed) }
+    var activeSleepMinutes by remember { mutableIntStateOf(0) }
+
+    var showWeeklyRecap by remember { mutableStateOf(false) }
+    var showStreakSheet by remember { mutableStateOf(false) }
+    var showAppIconStudio by remember { mutableStateOf(false) }
+    var showJournalSheet by remember { mutableStateOf(false) }
+    var isSharingTrackCard by remember { mutableStateOf(false) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -93,9 +112,9 @@ fun VansycStudioSheet(
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            // Studio Header + Live Glass Preview
+            // Studio 2.0 Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -103,32 +122,105 @@ fun VansycStudioSheet(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = "VANSYC STUDIO",
+                        text = "VANSYC STUDIO 2.0",
                         style = MaterialTheme.typography.labelMedium,
                         color = softAccent,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.6.sp,
                     )
                     Text(
-                        text = "Liquid Glass & Experience",
+                        text = "Liquid Glass & Experiences",
                         style = MaterialTheme.typography.titleLarge,
                         color = VansycColors.PureWhite,
                         fontWeight = FontWeight.Bold,
                     )
                 }
-                Icon(
-                    imageVector = MetrolistIcons.Outlined.Tune,
-                    contentDescription = "Vansyc Studio",
-                    tint = softAccent,
-                    modifier = Modifier.size(26.dp),
+                VansycLogoMark(modifier = Modifier.size(34.dp), tint = softAccent)
+            }
+
+            // VANSYC 2.0 Flagship Experiences Launcher Strip
+            VansycGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                level = VansycGlassLevel.HIGHLIGHTED,
+                contentPadding = 14.dp,
+            ) {
+                Text(
+                    text = "VANSYC 2.0 EXPERIENCES",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = softAccent,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.4.sp,
                 )
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    VansycGlassPillButton(
+                        label = "Weekly Recap",
+                        icon = MetrolistIcons.Outlined.SsidChart,
+                        highlighted = true,
+                        testTagName = "studio_open_recap",
+                        onClick = { showWeeklyRecap = true },
+                    )
+                    VansycGlassPillButton(
+                        label = "Streak",
+                        icon = MetrolistIcons.Filled.NewReleases,
+                        testTagName = "studio_open_streak",
+                        onClick = { showStreakSheet = true },
+                    )
+                    VansycGlassPillButton(
+                        label = "App Icons (7)",
+                        icon = MetrolistIcons.Outlined.Image,
+                        testTagName = "studio_open_icons",
+                        onClick = { showAppIconStudio = true },
+                    )
+                    VansycGlassPillButton(
+                        label = "Journal",
+                        icon = MetrolistIcons.Outlined.Edit,
+                        testTagName = "studio_open_journal",
+                        onClick = { showJournalSheet = true },
+                    )
+                }
+                val activeTrack = currentSong.value
+                if (activeTrack != null) {
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedButton(
+                        enabled = !isSharingTrackCard,
+                        onClick = {
+                            scope.launch {
+                                isSharingTrackCard = true
+                                runCatching {
+                                    val bmp =
+                                        VansycNowPlayingCardRenderer.renderTrackStoryCard(
+                                            context = context,
+                                            title = activeTrack.title,
+                                            artist = activeTrack.artists.joinToString(", ") { it.name }.ifBlank { "VANSYC" },
+                                            artworkUrl = activeTrack.thumbnail,
+                                            accentArgb = studio.accentPreset.primaryArgb,
+                                            softAccentArgb = studio.accentPreset.softArgb,
+                                        )
+                                    PosterrCompositor.sharePoster(context, bmp)
+                                }
+                                isSharingTrackCard = false
+                            }
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 46.dp).testTag("studio_share_now_playing"),
+                    ) {
+                        Text(
+                            text = if (isSharingTrackCard) "Rendering 9:16 Card..." else "Share Now Playing 9:16 Story Card",
+                            color = softAccent,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
             }
 
             // Live Glass + Visualizer Preview Card
             VansycGlassCard(
                 modifier = Modifier.fillMaxWidth(),
-                accentGlow = true,
-                elevated = true,
+                level = VansycGlassLevel.FLOATING,
                 contentPadding = 16.dp,
             ) {
                 Row(
@@ -138,7 +230,7 @@ fun VansycStudioSheet(
                 ) {
                     Column {
                         Text(
-                            text = "Live Surface Preview",
+                            text = "Live Optical Surface",
                             style = MaterialTheme.typography.titleSmall,
                             color = VansycColors.PureWhite,
                             fontWeight = FontWeight.SemiBold,
@@ -164,6 +256,59 @@ fun VansycStudioSheet(
                 )
             }
 
+            // Quick Audio & Sleep Controls (Connected directly to real PlayerConnection)
+            VansycGlassCard(modifier = Modifier.fillMaxWidth(), level = VansycGlassLevel.FROSTED) {
+                VansycSectionHeader(
+                    title = "Quick Audio & Sleep Timer",
+                    subtitle = "Instant playback speed & gentle fade-out sleep timer",
+                )
+                Spacer(Modifier.height(10.dp))
+                Text("Playback Speed", style = MaterialTheme.typography.labelMedium, color = VansycColors.SilverMist)
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    listOf(0.75f, 0.9f, 1.0f, 1.15f, 1.25f, 1.5f).forEach { speed ->
+                        val selected = abs(playbackSpeed - speed) < 0.03f
+                        FilterChip(
+                            selected = selected,
+                            onClick = {
+                                playbackSpeed = speed
+                                playerConnection?.setPlaybackSpeed(speed)
+                            },
+                            label = { Text("${speed}x") },
+                            modifier = Modifier.testTag("studio_speed_${(speed * 100).roundToInt()}"),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Text("Sleep Timer (Fade-Out)", style = MaterialTheme.typography.labelMedium, color = VansycColors.SilverMist)
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    listOf(0 to "Off", 15 to "15m", 30 to "30m", 45 to "45m", 60 to "60m").forEach { (mins, label) ->
+                        FilterChip(
+                            selected = activeSleepMinutes == mins,
+                            onClick = {
+                                activeSleepMinutes = mins
+                                if (mins == 0) {
+                                    playerConnection?.cancelSleepTimer()
+                                    Toast.makeText(context, "Sleep timer cancelled", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    playerConnection?.startSleepTimer(mins * 60_000L, fadeOut = true, finishCurrentSong = false)
+                                    Toast.makeText(context, "Sleep timer set for $label with fade-out", Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            label = { Text(label) },
+                            modifier = Modifier.testTag("studio_sleep_$mins"),
+                        )
+                    }
+                }
+            }
+
             // 1. Theme & Accent Section
             VansycGlassCard(modifier = Modifier.fillMaxWidth()) {
                 VansycSectionHeader(title = "Theme & Accent", subtitle = "Obsidian dark-first palette with bright blue accents")
@@ -176,7 +321,7 @@ fun VansycStudioSheet(
                         ThemeMode.DARK to "Obsidian Dark",
                         ThemeMode.PURE_BLACK to "Pure Black",
                         ThemeMode.AUTO to "System",
-                        ThemeMode.LIGHT to "Light",
+                        ThemeMode.LIGHT to "Light Frost",
                     ).forEach { (mode, label) ->
                         FilterChip(
                             selected = themeMode == mode,
@@ -246,7 +391,7 @@ fun VansycStudioSheet(
 
             // 2. Liquid Glass & Motion Section
             VansycGlassCard(modifier = Modifier.fillMaxWidth()) {
-                VansycSectionHeader(title = "Liquid Glass & Motion", subtitle = "Control translucency, specular edges, and frame pacing")
+                VansycSectionHeader(title = "Liquid Glass & Motion", subtitle = "Control optical translucency, specular sheen & frame pacing")
                 Spacer(Modifier.height(10.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -266,7 +411,7 @@ fun VansycStudioSheet(
                 )
                 StudioToggleRow(
                     title = "Performance / Reduced Motion",
-                    subtitle = "Use lightweight glass & calm animations for older devices",
+                    subtitle = "Lightweight glass & calm motion for older Android devices",
                     checked = studio.reducedMotionOverride,
                     testTagName = "studio_toggle_reduced_motion",
                     onCheckedChange = { checked ->
@@ -377,8 +522,8 @@ fun VansycStudioSheet(
                     },
                 )
                 StudioToggleRow(
-                    title = "Personalized Home Greeting",
-                    subtitle = "Show Vansyc greeting and now-playing resume card",
+                    title = "Personalized Home Hero",
+                    subtitle = "Show Vansyc greeting, live streak badge & resume card",
                     checked = studio.showHomeGreeting,
                     testTagName = "studio_toggle_home_greeting",
                     onCheckedChange = { checked ->
@@ -387,7 +532,7 @@ fun VansycStudioSheet(
                 )
                 StudioToggleRow(
                     title = "Home Studio Quick Strip",
-                    subtitle = "Quick pills for Vansyc Island, Posterr & Visualizer",
+                    subtitle = "Quick pills for Recap, Streak, Island, Posterr & Icons",
                     checked = studio.showHomeQuickDock,
                     testTagName = "studio_toggle_home_quick_dock",
                     onCheckedChange = { checked ->
@@ -419,7 +564,7 @@ fun VansycStudioSheet(
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("studio_open_island"),
                 ) {
-                    Text("Vansyc Island", color = VansycColors.PureWhite, fontWeight = FontWeight.SemiBold)
+                    Text("Island 2.0 (7)", color = VansycColors.PureWhite, fontWeight = FontWeight.SemiBold)
                 }
                 OutlinedButton(
                     onClick = {
@@ -429,7 +574,7 @@ fun VansycStudioSheet(
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("studio_open_posterr"),
                 ) {
-                    Text("Posterr Studio", color = softAccent, fontWeight = FontWeight.SemiBold)
+                    Text("Posterr 2.0", color = softAccent, fontWeight = FontWeight.SemiBold)
                 }
             }
 
@@ -443,6 +588,27 @@ fun VansycStudioSheet(
 
             Spacer(Modifier.height(16.dp))
         }
+    }
+
+    if (showWeeklyRecap) {
+        VansycWeeklyRecapDialog(onDismiss = { showWeeklyRecap = false })
+    }
+
+    if (showStreakSheet) {
+        VansycStreakSheet(onDismiss = { showStreakSheet = false })
+    }
+
+    if (showAppIconStudio) {
+        VansycAppIconStudioSheet(onDismiss = { showAppIconStudio = false })
+    }
+
+    if (showJournalSheet) {
+        val activeTrack = currentSong.value
+        VansycMusicJournalSheet(
+            currentSongTitle = activeTrack?.title.orEmpty(),
+            currentSongArtist = activeTrack?.artists?.joinToString(", ") { it.name }.orEmpty(),
+            onDismiss = { showJournalSheet = false },
+        )
     }
 }
 
@@ -477,8 +643,7 @@ fun VansycVisualizerSheet(
 
             VansycGlassCard(
                 modifier = Modifier.fillMaxWidth(),
-                accentGlow = isPlaying,
-                elevated = true,
+                level = if (isPlaying) VansycGlassLevel.HIGHLIGHTED else VansycGlassLevel.FLOATING,
                 contentPadding = 18.dp,
             ) {
                 VansycAudioVisualizer(

@@ -167,6 +167,19 @@ fun VansycPosterrScreen(
     var tuning by remember { mutableStateOf(PosterrBackgroundTuning()) }
     var showTrackPicker by remember { mutableStateOf(false) }
     var previewBoxSize by remember { mutableStateOf(IntSize.Zero) }
+    var showTutorial by remember {
+        val prefs = context.applicationContext.getSharedPreferences("vansyc_posterr_prefs", Context.MODE_PRIVATE)
+        mutableStateOf(!prefs.getBoolean("posterr_tutorial_seen_v2", false))
+    }
+
+    fun dismissTutorial() {
+        showTutorial = false
+        context.applicationContext
+            .getSharedPreferences("vansyc_posterr_prefs", Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean("posterr_tutorial_seen_v2", true)
+            .apply()
+    }
 
     val savedMessage = stringResource(Res.string.posterr_saved_gallery)
     val segFailedMessage = stringResource(Res.string.posterr_segmentation_failed)
@@ -351,6 +364,16 @@ fun VansycPosterrScreen(
                     }
                 },
                 actions = {
+                    IconButton(
+                        onClick = { showTutorial = true },
+                        modifier = Modifier.testTag("posterr_tutorial_button"),
+                    ) {
+                        Icon(
+                            MetrolistIcons.Outlined.Info,
+                            contentDescription = "Posterr Guide",
+                            tint = softAccent,
+                        )
+                    }
                     if (originalPhoto != null) {
                         IconButton(
                             onClick = ::performUndo,
@@ -590,9 +613,41 @@ fun VansycPosterrScreen(
                                             foregroundCutout = engine.buildForegroundCutout(photo, mask)
                                             maskRevision++
                                         }
+                                    } else if (editMode == PosterrEditMode.CANVAS) {
+                                        detectTransformGestures { _, pan, zoom, _ ->
+                                            if (previewBoxSize.width == 0 || previewBoxSize.height == 0) {
+                                                return@detectTransformGestures
+                                            }
+                                            tuning =
+                                                tuning.copy(
+                                                    bgScale = (tuning.bgScale * zoom).coerceIn(1f, 2.2f),
+                                                    bgOffsetX = (tuning.bgOffsetX + pan.x / previewBoxSize.width).coerceIn(-0.45f, 0.45f),
+                                                    bgOffsetY = (tuning.bgOffsetY + pan.y / previewBoxSize.height).coerceIn(-0.45f, 0.45f),
+                                                )
+                                        }
                                     }
                                 },
                     )
+
+                    // Live 3-Layer Depth Architecture Badge
+                    Row(
+                        modifier =
+                            Modifier
+                                .align(Alignment.TopStart)
+                                .padding(10.dp)
+                                .vansycSurfaceGlass(shape = CircleShape)
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val depthActive = foregroundCutout != null
+                        Text(
+                            text = if (depthActive) "L3 Subject • L2 Cards (${cards.size}) • L1 Photo" else "L2 Cards (${cards.size}) • L1 Photo",
+                            color = if (depthActive) softAccent else VansycColors.SilverMist,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
                 }
             }
 
@@ -710,6 +765,51 @@ fun VansycPosterrScreen(
                                 }
                             }
 
+                            // Card Accent Color Swatches
+                            Row(
+                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text("Accent", color = VansycColors.SilverMist, style = MaterialTheme.typography.labelSmall)
+                                val swatches =
+                                    listOf(
+                                        0xFF3B82F6.toInt() to "Blue",
+                                        0xFF38BDF8.toInt() to "Cyan",
+                                        0xFFFFFFFF.toInt() to "White",
+                                        0xFFF43F5E.toInt() to "Rose",
+                                        0xFFF59E0B.toInt() to "Amber",
+                                        0xFF10B981.toInt() to "Emerald",
+                                    )
+                                swatches.forEach { (argb, label) ->
+                                    val isChosen = activeCard.customAccentArgb == argb || (activeCard.customAccentArgb == null && argb == 0xFF3B82F6.toInt() && activeCard.blueAccent)
+                                    Box(
+                                        modifier =
+                                            Modifier
+                                                .size(28.dp)
+                                                .clip(CircleShape)
+                                                .background(Color(argb))
+                                                .clickable {
+                                                    val updated =
+                                                        cards.toMutableList().apply {
+                                                            this[idx] = activeCard.copy(blueAccent = true, customAccentArgb = argb)
+                                                        }
+                                                    updateCardsWithHistory(updated)
+                                                },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        if (isChosen) {
+                                            Icon(
+                                                imageVector = MetrolistIcons.Filled.Check,
+                                                contentDescription = label,
+                                                tint = VansycColors.ObsidianBlack,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
                             // Precision Transform Sliders
                             CompactSliderRow(
                                 label = "3D Tilt",
@@ -719,6 +819,16 @@ fun VansycPosterrScreen(
                                 softAccent = softAccent,
                                 onValueChange = { v ->
                                     cards = cards.toMutableList().apply { this[idx] = activeCard.copy(perspectiveYDeg = v) }
+                                },
+                            )
+                            CompactSliderRow(
+                                label = "Text Size",
+                                value = activeCard.fontScale,
+                                range = 0.80f..1.30f,
+                                accent = accent,
+                                softAccent = softAccent,
+                                onValueChange = { v ->
+                                    cards = cards.toMutableList().apply { this[idx] = activeCard.copy(fontScale = v) }
                                 },
                             )
                             CompactSliderRow(
@@ -869,7 +979,20 @@ fun VansycPosterrScreen(
                                 onClick = { tuning = tuning.copy(showWatermark = !tuning.showWatermark) },
                                 label = { Text("VANSYC Mark") },
                             )
+                            FilterChip(
+                                selected = false,
+                                onClick = { tuning = tuning.copy(bgScale = 1f, bgOffsetX = 0f, bgOffsetY = 0f) },
+                                label = { Text("Reset Frame") },
+                            )
                         }
+                        CompactSliderRow(
+                            label = "Zoom",
+                            value = tuning.bgScale,
+                            range = 1.0f..2.2f,
+                            accent = accent,
+                            softAccent = softAccent,
+                            onValueChange = { tuning = tuning.copy(bgScale = it) },
+                        )
                         CompactSliderRow(
                             label = "Dim",
                             value = tuning.dimAlpha,
@@ -947,6 +1070,139 @@ fun VansycPosterrScreen(
                     }
                 }
             }
+        }
+    }
+
+    if (showTutorial) {
+        PosterrGuidedTutorialSheet(
+            accent = accent,
+            softAccent = softAccent,
+            onDismiss = ::dismissTutorial,
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PosterrGuidedTutorialSheet(
+    accent: Color,
+    softAccent: Color,
+    onDismiss: () -> Unit,
+) {
+    val steps =
+        remember {
+            listOf(
+                Triple("1. Pick Any Photo", "Choose a portrait or favorite shot using Android Photo Picker.", "No broad storage permissions required."),
+                Triple("2. Automatic Subject Extraction", "On-device ML Kit detects and isolates your foreground subject automatically.", "Runs locally for full privacy."),
+                Triple("3. True 3-Layer Depth", "Music cards sit naturally between Layer 1 (Background) and Layer 3 (Subject Cutout).", "Your subject overlaps the cards like magazine art."),
+                Triple("4. Style & Position Cards", "Drag, pinch, rotate, and adjust 3D tilt, text size, style, and accent tints for up to 5 tracks.", "Tap Tracks to pick songs from your library."),
+                Triple("5. Precision Mask Refinement", "Switch to Mask mode to Restore or Erase details, inspect the blue mask overlay, and tune Feather.", "Includes Undo/Redo, Invert, and Reset Auto."),
+                Triple("6. Frame Your Canvas", "Switch to Canvas mode to pick 9:16 Story, 4:5 Poster, or 1:1 Square and pinch-zoom the background.", "Both Layer 1 and Layer 3 stay pixel-locked."),
+                Triple("7. Save High-Res PNG & Share", "Tap Checkmark to export full-resolution PNG to Pictures/VANSYC or Share directly to social stories.", "Reopen this guide anytime via the info icon."),
+            )
+        }
+    var stepIndex by remember { mutableIntStateOf(0) }
+    val (title, body, tip) = steps[stepIndex]
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = VansycColors.ObsidianBlack,
+        contentColor = VansycColors.PureWhite,
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "POSTERR 2.0 GUIDE • ${stepIndex + 1} / ${steps.size}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = softAccent,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = "Skip",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = VansycColors.SilverMist,
+                    modifier = Modifier.clickable(onClick = onDismiss).padding(6.dp).testTag("posterr_tutorial_skip"),
+                )
+            }
+
+            // Progress Dots
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                steps.indices.forEach { idx ->
+                    Box(
+                        modifier =
+                            Modifier
+                                .weight(1f)
+                                .height(4.dp)
+                                .clip(CircleShape)
+                                .background(if (idx <= stepIndex) accent else VansycColors.PureWhite.copy(alpha = 0.16f)),
+                    )
+                }
+            }
+
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .vansycSurfaceGlass(shape = RoundedCornerShape(22.dp), accentGlow = true)
+                        .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = VansycColors.PureWhite,
+                )
+                Text(
+                    text = body,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = VansycColors.SilverMist,
+                )
+                Text(
+                    text = tip,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = softAccent,
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (stepIndex > 0) {
+                    Button(
+                        onClick = { stepIndex-- },
+                        colors = ButtonDefaults.buttonColors(containerColor = VansycColors.DeepGraphite),
+                        modifier = Modifier.weight(1f).testTag("posterr_tutorial_prev"),
+                    ) {
+                        Text("Back", color = VansycColors.PureWhite)
+                    }
+                }
+                Button(
+                    onClick = {
+                        if (stepIndex < steps.lastIndex) {
+                            stepIndex++
+                        } else {
+                            onDismiss()
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = accent),
+                    modifier = Modifier.weight(1f).testTag("posterr_tutorial_next"),
+                ) {
+                    Text(if (stepIndex < steps.lastIndex) "Next Step" else "Start Creating", color = VansycColors.PureWhite)
+                }
+            }
+            Spacer(Modifier.height(14.dp))
         }
     }
 }

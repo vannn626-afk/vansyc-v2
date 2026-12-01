@@ -75,6 +75,8 @@ data class PosterrCardModel(
     val style: PosterrCardStyle = PosterrCardStyle.LIQUID_GLASS,
     val blueAccent: Boolean = true,
     val sparkleHighlight: Boolean = true,
+    val fontScale: Float = 1f,
+    val customAccentArgb: Int? = null,
 )
 
 data class PosterrBackgroundTuning(
@@ -83,6 +85,9 @@ data class PosterrBackgroundTuning(
     val showWatermark: Boolean = true,
     val aspectRatio: PosterrAspectRatio = PosterrAspectRatio.ORIGINAL,
     val showMaskOverlay: Boolean = false,
+    val bgScale: Float = 1f,
+    val bgOffsetX: Float = 0f,
+    val bgOffsetY: Float = 0f,
 )
 
 object PosterrCompositor {
@@ -131,11 +136,36 @@ object PosterrCompositor {
         }
     }
 
+    private fun drawTransformedLayer(
+        canvas: Canvas,
+        bitmap: Bitmap,
+        resolvedW: Int,
+        resolvedH: Int,
+        tuning: PosterrBackgroundTuning,
+        paint: Paint,
+    ) {
+        val srcCrop = computeCenterCropRect(bitmap.width, bitmap.height, resolvedW, resolvedH)
+        val dstRect = RectF(0f, 0f, resolvedW.toFloat(), resolvedH.toFloat())
+        val scale = tuning.bgScale.coerceIn(1f, 2.2f)
+        val tx = tuning.bgOffsetX.coerceIn(-0.45f, 0.45f) * resolvedW
+        val ty = tuning.bgOffsetY.coerceIn(-0.45f, 0.45f) * resolvedH
+        if (scale <= 1.001f && tx == 0f && ty == 0f) {
+            canvas.drawBitmap(bitmap, srcCrop, dstRect, paint)
+        } else {
+            canvas.save()
+            canvas.translate(resolvedW * 0.5f + tx, resolvedH * 0.5f + ty)
+            canvas.scale(scale, scale)
+            canvas.translate(-resolvedW * 0.5f, -resolvedH * 0.5f)
+            canvas.drawBitmap(bitmap, srcCrop, dstRect, paint)
+            canvas.restore()
+        }
+    }
+
     /**
      * Genuine 3-layer compositing pipeline:
-     * Layer 1: Original full background photo (center-cropped to chosen aspect ratio).
+     * Layer 1: Original full background photo (center-cropped & transformed).
      * Layer 2: Stylized music cards, typography, and depth shadows.
-     * Layer 3: Extracted foreground subject cutout using the segmentation alpha mask.
+     * Layer 3: Extracted foreground subject cutout using the exact same framing transform.
      */
     fun renderComposite(
         originalPhoto: Bitmap,
@@ -155,12 +185,12 @@ object PosterrCompositor {
 
         val output = Bitmap.createBitmap(resolvedW, resolvedH, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(output)
-        val srcCrop = computeCenterCropRect(originalPhoto.width, originalPhoto.height, resolvedW, resolvedH)
         val dstRect = RectF(0f, 0f, resolvedW.toFloat(), resolvedH.toFloat())
         val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        canvas.drawColor(Color.rgb(8, 9, 12))
 
         // Layer 1: Original background photograph
-        canvas.drawBitmap(originalPhoto, srcCrop, dstRect, bitmapPaint)
+        drawTransformedLayer(canvas, originalPhoto, resolvedW, resolvedH, tuning, bitmapPaint)
 
         if (tuning.dimAlpha > 0.005f) {
             canvas.drawColor(Color.argb((tuning.dimAlpha.coerceIn(0f, 0.7f) * 255).toInt(), 8, 9, 12))
@@ -197,19 +227,17 @@ object PosterrCompositor {
 
         // Layer 3: Extracted foreground subject overlapping & occluding the music cards
         if (foregroundCutout != null) {
-            val fgCrop = computeCenterCropRect(foregroundCutout.width, foregroundCutout.height, resolvedW, resolvedH)
-            canvas.drawBitmap(foregroundCutout, fgCrop, dstRect, bitmapPaint)
+            drawTransformedLayer(canvas, foregroundCutout, resolvedW, resolvedH, tuning, bitmapPaint)
         }
 
         // Optional Mask Inspection Tint (only during interactive Mask Edit preview)
         if (tuning.showMaskOverlay && alphaMaskForOverlay != null) {
-            val maskCrop = computeCenterCropRect(alphaMaskForOverlay.width, alphaMaskForOverlay.height, resolvedW, resolvedH)
             val overlayPaint =
                 Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
                     alpha = 115
                     colorFilter = PorterDuffColorFilter(Color.rgb(59, 130, 246), PorterDuff.Mode.SRC_IN)
                 }
-            canvas.drawBitmap(alphaMaskForOverlay, maskCrop, dstRect, overlayPaint)
+            drawTransformedLayer(canvas, alphaMaskForOverlay, resolvedW, resolvedH, tuning, overlayPaint)
         }
 
         if (tuning.showWatermark) {
@@ -320,6 +348,9 @@ object PosterrCompositor {
             }
         canvas.drawRoundRect(rect, radius, radius, bgPaint)
 
+        val resolvedAccentArgb =
+            card.customAccentArgb ?: if (card.blueAccent) Color.rgb(59, 130, 246) else Color.WHITE
+        val accentWithBorderAlpha = (resolvedAccentArgb and 0x00FFFFFF) or (170 shl 24)
         val borderPaint =
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
@@ -332,7 +363,7 @@ object PosterrCompositor {
                         cardHeight,
                         intArrayOf(
                             Color.argb(155, 255, 255, 255),
-                            if (card.blueAccent) Color.argb(160, 96, 165, 250) else Color.argb(70, 255, 255, 255),
+                            if (card.blueAccent || card.customAccentArgb != null) accentWithBorderAlpha else Color.argb(70, 255, 255, 255),
                             Color.argb(40, 255, 255, 255),
                         ),
                         floatArrayOf(0f, 0.5f, 1f),
@@ -361,7 +392,7 @@ object PosterrCompositor {
                             artRect.right,
                             artRect.bottom,
                             Color.rgb(23, 25, 31),
-                            Color.rgb(59, 130, 246),
+                            resolvedAccentArgb,
                             Shader.TileMode.CLAMP,
                         )
                 }
@@ -369,6 +400,7 @@ object PosterrCompositor {
         }
         canvas.restore()
 
+        val clampedFont = card.fontScale.coerceIn(0.80f, 1.30f)
         val primaryText = if (isLight) Color.rgb(12, 14, 18) else Color.WHITE
         val secondaryText = if (isLight) Color.rgb(80, 88, 102) else Color.rgb(191, 197, 209)
         val textTop = artRect.bottom + cardHeight * 0.052f
@@ -376,7 +408,7 @@ object PosterrCompositor {
         val titlePaint =
             TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = primaryText
-                textSize = cardWidth * 0.076f
+                textSize = cardWidth * 0.076f * clampedFont
                 typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             }
         val ellipsizedTitle = TextUtils.ellipsize(card.title, titlePaint, artSize * 0.94f, TextUtils.TruncateAt.END).toString()
@@ -391,15 +423,18 @@ object PosterrCompositor {
         val artistPaint =
             TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = secondaryText
-                textSize = cardWidth * 0.054f
+                textSize = cardWidth * 0.054f * clampedFont
             }
         val ellipsizedArtist = TextUtils.ellipsize(subtitleText, artistPaint, artSize * 0.94f, TextUtils.TruncateAt.END).toString()
-        canvas.drawText(ellipsizedArtist, pad, textTop + cardWidth * 0.074f, artistPaint)
+        canvas.drawText(ellipsizedArtist, pad, textTop + cardWidth * 0.074f * clampedFont, artistPaint)
 
         val barY = textTop + cardWidth * 0.140f
         val barH = cardWidth * 0.018f
         val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (isLight) Color.argb(45, 0, 0, 0) else Color.argb(65, 255, 255, 255) }
-        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (card.blueAccent) Color.rgb(59, 130, 246) else primaryText }
+        val fillPaint =
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = if (card.blueAccent || card.customAccentArgb != null) resolvedAccentArgb else primaryText
+            }
         canvas.drawRoundRect(RectF(pad, barY, pad + artSize, barY + barH), barH, barH, trackPaint)
         canvas.drawRoundRect(RectF(pad, barY, pad + artSize * card.progress.coerceIn(0f, 1f), barY + barH), barH, barH, fillPaint)
 

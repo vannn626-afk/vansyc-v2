@@ -5,6 +5,9 @@
 
 package com.metrolist.android.ui.vansyc
 
+import android.graphics.RenderEffect
+import android.graphics.Shader
+import android.os.Build
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -16,9 +19,11 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -42,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -50,10 +56,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -71,11 +82,51 @@ object VansycColors {
     val ObsidianBlack = Color(0xFF08090C)
     val DeepGraphite = Color(0xFF17191F)
     val ElevatedGraphite = Color(0xFF1F232D)
+    val LightFrostCanvas = Color(0xFFF4F7FC)
+    val LightFrostSurface = Color(0xFFFFFFFF)
     val PureWhite = Color(0xFFFFFFFF)
     val SilverMist = Color(0xFFBFC5D1)
     val MutedSilver = Color(0xFF8C94A6)
     val ElectricBlue = Color(0xFF3B82F6)
     val SoftBlue = Color(0xFF60A5FA)
+    val DeepCobalt = Color(0xFF1D4ED8)
+    val AuroraCyan = Color(0xFF38BDF8)
+    val AmberFlame = Color(0xFFF59E0B)
+    val EmberOrange = Color(0xFFF97316)
+
+    const val LOGO_V_NOTE_PATH =
+        "M23.03,34.70L40.69,34.72L41.44,34.78L42.77,35.07L43.66,35.37L44.78,35.91L45.81,36.58" +
+            "L46.97,37.55L47.76,38.37L48.73,39.63L56.93,54.25L57.02,54.28L66.95,38.07L67.86,37.01" +
+            "L68.97,36.11L69.86,35.59L70.90,35.16L71.72,34.92L72.83,34.75L85.00,34.73L63.49,70.65" +
+            "L63.06,71.32L62.66,71.68L62.07,71.94L61.55,71.87L61.03,71.55L60.65,71.10L49.54,50.61" +
+            "L49.08,49.96L48.64,49.55L48.19,49.32L47.67,49.17L47.56,49.28L47.55,50.17L47.53,64.49" +
+            "L47.39,65.53L47.09,66.64L46.66,67.68L45.97,68.87L45.08,69.98L44.40,70.65L42.85,71.79" +
+            "L41.88,72.31L40.99,72.68L38.99,73.20L36.98,73.30L36.02,73.21L34.98,72.99L33.87,72.60" +
+            "L33.12,72.23L32.31,71.71L31.66,71.17L30.80,70.21L29.95,68.72L29.66,67.91L29.48,67.09" +
+            "L29.40,65.68L29.57,64.34L29.88,63.30L30.21,62.56L31.10,61.08L32.26,59.82L33.64,58.77" +
+            "L35.28,57.95L37.06,57.42L38.76,57.22L40.32,57.27L41.81,57.59L43.29,58.17L44.92,59.10" +
+            "L44.98,59.00L44.74,58.41L44.05,57.22L42.51,55.21L24.89,36.80L23.00,34.81Z"
+}
+
+/**
+ * Five-tier Liquid Glass 2.0 optical material hierarchy.
+ * Each level defines distinct translucency, specular sheen, refraction tint, and edge catchlight.
+ */
+enum class VansycGlassLevel {
+    /** Ultra-light transparent glass for floating chips, badges, and subtle overlays. */
+    CLEAR,
+
+    /** Balanced translucent frosted glass for standard cards and section containers. */
+    FROSTED,
+
+    /** High-contrast dense smoked glass for readable media panels and data sheets. */
+    DEEP,
+
+    /** Elevated floating glass with crisp top dome sheen for docks, headers, and modals. */
+    FLOATING,
+
+    /** Accent-refracted luminous glass for active now-playing, primary hero, and highlight states. */
+    HIGHLIGHTED,
 }
 
 @Composable
@@ -89,62 +140,220 @@ fun rememberVansycStudioConfig(): VansycStudioConfig {
 }
 
 /**
- * Reusable Liquid Glass surface modifier honoring user glass intensity,
- * accent glow, specular edge highlights, and low-end device fallback.
+ * Hardware-accelerated RenderEffect backdrop blur on Android 12+ (API 31+)
+ * with automatic no-op fallback on Android 10–11 or low-end / reduced-motion devices.
+ */
+fun Modifier.vansycBackdropBlur(radiusDp: Dp = 18.dp): Modifier =
+    composed {
+        val motion = LocalVansycMotion.current
+        val studio = rememberVansycStudioConfig()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            motion.lowEndFallback ||
+            motion.reducedMotion ||
+            studio.reducedMotionOverride
+        ) {
+            this
+        } else {
+            val radiusPx = with(LocalDensity.current) { radiusDp.toPx() }.coerceAtLeast(1f)
+            val effect =
+                remember(radiusPx) {
+                    RenderEffect
+                        .createBlurEffect(radiusPx, radiusPx, Shader.TileMode.CLAMP)
+                        .asComposeRenderEffect()
+                }
+            this.graphicsLayer {
+                renderEffect = effect
+                clip = true
+            }
+        }
+    }
+
+/**
+ * Liquid Glass 2.0 optical surface modifier featuring:
+ * - 5 distinct material hierarchy levels ([VansycGlassLevel])
+ * - Multi-pass specular top-dome sheen, internal refraction corner wash, and bottom rim bounce
+ * - Directional Fresnel highlight border stroke
+ * - Context-aware Obsidian dark and refined Light Frost palettes
+ * - Automatic GPU-friendly fallback for Android 10–11 and low-RAM devices
  */
 fun Modifier.vansycSurfaceGlass(
     shape: Shape = RoundedCornerShape(22.dp),
     accentGlow: Boolean = false,
     elevated: Boolean = false,
     borderWidth: Dp = 1.dp,
+    level: VansycGlassLevel? = null,
+    ambientTint: Color? = null,
+    lightMode: Boolean? = null,
 ): Modifier =
     composed {
         val studio = rememberVansycStudioConfig()
         val motion = LocalVansycMotion.current
+        val isLight = lightMode ?: (MaterialTheme.colorScheme.background.luminance() > 0.55f)
+        val resolvedLevel =
+            level ?: when {
+                accentGlow -> VansycGlassLevel.HIGHLIGHTED
+                elevated -> VansycGlassLevel.FLOATING
+                else -> VansycGlassLevel.FROSTED
+            }
         val intensity = studio.glassIntensity.coerceIn(0.30f, 1.0f)
-        val accent = studio.accentPreset.primaryColor
-        val softAccent = studio.accentPreset.softColor
+        val primaryAccent = ambientTint ?: studio.accentPreset.primaryColor
+        val softAccent = ambientTint ?: studio.accentPreset.softColor
+        val lowEnd = motion.lowEndFallback || studio.reducedMotionOverride
 
-        val topAlpha =
-            if (motion.lowEndFallback) {
-                (if (elevated) 0.94f else 0.88f)
+        val baseAlpha =
+            when (resolvedLevel) {
+                VansycGlassLevel.CLEAR -> if (lowEnd) 0.72f else 0.44f
+                VansycGlassLevel.FROSTED -> if (lowEnd) 0.88f else 0.68f
+                VansycGlassLevel.DEEP -> if (lowEnd) 0.96f else 0.86f
+                VansycGlassLevel.FLOATING -> if (lowEnd) 0.92f else 0.76f
+                VansycGlassLevel.HIGHLIGHTED -> if (lowEnd) 0.90f else 0.72f
+            }
+        val effectiveAlpha = (baseAlpha * (0.76f + 0.24f * intensity)).coerceIn(0.34f, 0.97f)
+        val lowerAlpha = (effectiveAlpha - 0.10f).coerceAtLeast(0.28f)
+
+        val topBaseColor =
+            if (isLight) {
+                VansycColors.LightFrostSurface.copy(alpha = (effectiveAlpha + 0.08f).coerceAtMost(0.95f))
             } else {
-                (if (elevated) 0.86f else 0.74f) * (0.72f + 0.28f * intensity)
-            }.coerceIn(0.42f, 0.96f)
-        val bottomAlpha = (topAlpha - 0.14f).coerceAtLeast(0.36f)
+                when (resolvedLevel) {
+                    VansycGlassLevel.DEEP -> VansycColors.DeepGraphite.copy(alpha = effectiveAlpha)
+                    VansycGlassLevel.CLEAR -> VansycColors.ElevatedGraphite.copy(alpha = effectiveAlpha)
+                    else -> VansycColors.ElevatedGraphite.copy(alpha = effectiveAlpha)
+                }
+            }
 
-        val surfaceBrush =
-            Brush.linearGradient(
-                colors =
-                    listOf(
-                        VansycColors.ElevatedGraphite.copy(alpha = topAlpha),
-                        VansycColors.DeepGraphite.copy(alpha = bottomAlpha),
-                        if (accentGlow) {
-                            accent.copy(alpha = 0.14f * intensity)
-                        } else {
-                            VansycColors.ObsidianBlack.copy(alpha = topAlpha)
-                        },
-                    ),
-            )
+        val midBaseColor =
+            if (isLight) {
+                VansycColors.LightFrostCanvas.copy(alpha = effectiveAlpha)
+            } else {
+                VansycColors.DeepGraphite.copy(alpha = lowerAlpha)
+            }
+
+        val bottomBaseColor =
+            if (isLight) {
+                if (resolvedLevel == VansycGlassLevel.HIGHLIGHTED || accentGlow) {
+                    softAccent.copy(alpha = 0.14f * intensity)
+                } else {
+                    Color(0xFFE7EEF9).copy(alpha = effectiveAlpha)
+                }
+            } else {
+                if (resolvedLevel == VansycGlassLevel.HIGHLIGHTED || accentGlow) {
+                    primaryAccent.copy(alpha = 0.16f * intensity)
+                } else {
+                    VansycColors.ObsidianBlack.copy(alpha = (effectiveAlpha + 0.06f).coerceAtMost(0.96f))
+                }
+            }
+
+        val borderTopAlpha =
+            when (resolvedLevel) {
+                VansycGlassLevel.CLEAR -> 0.26f
+                VansycGlassLevel.FLOATING -> 0.36f
+                VansycGlassLevel.HIGHLIGHTED -> 0.44f
+                VansycGlassLevel.DEEP -> 0.18f
+                VansycGlassLevel.FROSTED -> 0.26f
+            } * intensity
 
         val borderBrush =
             Brush.linearGradient(
                 colors =
-                    listOf(
-                        VansycColors.PureWhite.copy(alpha = 0.24f * intensity),
-                        if (accentGlow) {
-                            softAccent.copy(alpha = 0.56f * intensity)
-                        } else {
-                            VansycColors.SilverMist.copy(alpha = 0.16f * intensity)
-                        },
-                        VansycColors.PureWhite.copy(alpha = 0.05f * intensity),
-                    ),
+                    if (isLight) {
+                        listOf(
+                            VansycColors.PureWhite.copy(alpha = 0.92f),
+                            if (resolvedLevel == VansycGlassLevel.HIGHLIGHTED || accentGlow) {
+                                primaryAccent.copy(alpha = 0.42f * intensity)
+                            } else {
+                                Color(0xFFCBD5E1).copy(alpha = 0.55f)
+                            },
+                            VansycColors.PureWhite.copy(alpha = 0.45f),
+                        )
+                    } else {
+                        listOf(
+                            VansycColors.PureWhite.copy(alpha = borderTopAlpha.coerceIn(0.08f, 0.52f)),
+                            if (resolvedLevel == VansycGlassLevel.HIGHLIGHTED || accentGlow) {
+                                softAccent.copy(alpha = (0.58f * intensity).coerceIn(0.22f, 0.72f))
+                            } else {
+                                VansycColors.SilverMist.copy(alpha = (0.18f * intensity).coerceIn(0.06f, 0.28f))
+                            },
+                            VansycColors.PureWhite.copy(alpha = (0.06f * intensity).coerceIn(0.03f, 0.14f)),
+                        )
+                    },
             )
+
+        val sheenPeakAlpha =
+            if (lowEnd) {
+                0f
+            } else {
+                when (resolvedLevel) {
+                    VansycGlassLevel.FLOATING -> if (isLight) 0.55f else 0.14f
+                    VansycGlassLevel.HIGHLIGHTED -> if (isLight) 0.50f else 0.16f
+                    VansycGlassLevel.CLEAR -> if (isLight) 0.40f else 0.11f
+                    VansycGlassLevel.FROSTED -> if (isLight) 0.38f else 0.09f
+                    VansycGlassLevel.DEEP -> if (isLight) 0.24f else 0.06f
+                } * intensity
+            }
+
+        val refractionGlowAlpha =
+            if (lowEnd) {
+                0f
+            } else if (resolvedLevel == VansycGlassLevel.HIGHLIGHTED || accentGlow || ambientTint != null) {
+                (0.22f * intensity).coerceIn(0.06f, 0.28f)
+            } else if (resolvedLevel == VansycGlassLevel.FLOATING) {
+                (0.09f * intensity).coerceIn(0.03f, 0.14f)
+            } else {
+                0f
+            }
 
         this
             .clip(shape)
-            .background(surfaceBrush, shape)
-            .border(width = borderWidth, brush = borderBrush, shape = shape)
+            .drawWithCache {
+                val baseFill =
+                    Brush.linearGradient(
+                        colors = listOf(topBaseColor, midBaseColor, bottomBaseColor),
+                        start = Offset.Zero,
+                        end = Offset(size.width * 0.85f, size.height),
+                    )
+                val topSheen =
+                    if (sheenPeakAlpha > 0.005f) {
+                        Brush.verticalGradient(
+                            colorStops =
+                                arrayOf(
+                                    0.0f to VansycColors.PureWhite.copy(alpha = sheenPeakAlpha),
+                                    0.32f to VansycColors.PureWhite.copy(alpha = sheenPeakAlpha * 0.28f),
+                                    0.62f to Color.Transparent,
+                                ),
+                            startY = 0f,
+                            endY = size.height * 0.65f,
+                        )
+                    } else {
+                        null
+                    }
+                val bottomBounce =
+                    if (!lowEnd && !isLight && (resolvedLevel == VansycGlassLevel.FLOATING || resolvedLevel == VansycGlassLevel.HIGHLIGHTED)) {
+                        Brush.verticalGradient(
+                            colors = listOf(Color.Transparent, softAccent.copy(alpha = 0.09f * intensity)),
+                            startY = size.height * 0.72f,
+                            endY = size.height,
+                        )
+                    } else {
+                        null
+                    }
+                val cornerRefraction =
+                    if (refractionGlowAlpha > 0.005f) {
+                        Brush.radialGradient(
+                            colors = listOf(softAccent.copy(alpha = refractionGlowAlpha), Color.Transparent),
+                            center = Offset(size.width * 0.86f, size.height * 0.14f),
+                            radius = maxOf(size.width, size.height) * 0.72f,
+                        )
+                    } else {
+                        null
+                    }
+                onDrawBehind {
+                    drawRect(brush = baseFill)
+                    cornerRefraction?.let { drawRect(brush = it) }
+                    topSheen?.let { drawRect(brush = it) }
+                    bottomBounce?.let { drawRect(brush = it) }
+                }
+            }.border(width = borderWidth, brush = borderBrush, shape = shape)
     }
 
 @Composable
@@ -153,16 +362,99 @@ fun VansycGlassCard(
     shape: Shape = RoundedCornerShape(24.dp),
     accentGlow: Boolean = false,
     elevated: Boolean = false,
+    level: VansycGlassLevel? = null,
+    ambientTint: Color? = null,
     contentPadding: Dp = 16.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
         modifier =
             modifier
-                .vansycSurfaceGlass(shape = shape, accentGlow = accentGlow, elevated = elevated)
-                .padding(contentPadding),
+                .vansycSurfaceGlass(
+                    shape = shape,
+                    accentGlow = accentGlow,
+                    elevated = elevated,
+                    level = level,
+                    ambientTint = ambientTint,
+                ).padding(contentPadding),
         content = content,
     )
+}
+
+@Composable
+fun VansycFloatingDock(
+    modifier: Modifier = Modifier,
+    shape: Shape = CircleShape,
+    ambientTint: Color? = null,
+    content: @Composable RowScope.() -> Unit,
+) {
+    Row(
+        modifier =
+            modifier
+                .vansycSurfaceGlass(
+                    shape = shape,
+                    level = VansycGlassLevel.FLOATING,
+                    ambientTint = ambientTint,
+                ).padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        content = content,
+    )
+}
+
+@Composable
+fun VansycAmbientBackdrop(
+    modifier: Modifier = Modifier,
+    accent: Color? = null,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val studio = rememberVansycStudioConfig()
+    val tint = accent ?: studio.accentPreset.primaryColor
+    val softTint = accent ?: studio.accentPreset.softColor
+    Box(
+        modifier =
+            modifier.drawWithCache {
+                val topGlow =
+                    Brush.radialGradient(
+                        colors = listOf(tint.copy(alpha = 0.20f), Color.Transparent),
+                        center = Offset(size.width * 0.18f, size.height * 0.08f),
+                        radius = maxOf(size.width, size.height) * 0.65f,
+                    )
+                val sideGlow =
+                    Brush.radialGradient(
+                        colors = listOf(softTint.copy(alpha = 0.12f), Color.Transparent),
+                        center = Offset(size.width * 0.90f, size.height * 0.34f),
+                        radius = maxOf(size.width, size.height) * 0.55f,
+                    )
+                onDrawBehind {
+                    drawRect(color = VansycColors.ObsidianBlack)
+                    drawRect(brush = topGlow)
+                    drawRect(brush = sideGlow)
+                }
+            },
+        content = content,
+    )
+}
+
+/**
+ * Renders the official geometric VANSYC V-Music-Note emblem vector crisply at any size.
+ */
+@Composable
+fun VansycLogoMark(
+    modifier: Modifier = Modifier,
+    tint: Color = VansycColors.PureWhite,
+) {
+    val logoPath =
+        remember {
+            PathParser().parsePathString(VansycColors.LOGO_V_NOTE_PATH).toPath()
+        }
+    Canvas(modifier = modifier) {
+        val sx = size.width / 108f
+        val sy = size.height / 108f
+        scale(scaleX = sx, scaleY = sy, pivot = Offset.Zero) {
+            drawPath(path = logoPath, color = tint)
+        }
+    }
 }
 
 @Composable
@@ -179,7 +471,7 @@ fun VansycGlassPillButton(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed && !motion.reducedMotion) 0.95f else 1f,
+        targetValue = if (pressed && !motion.reducedMotion && !studio.reducedMotionOverride) 0.95f else 1f,
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "vansyc_pill_scale",
     )
@@ -192,8 +484,10 @@ fun VansycGlassPillButton(
                     scaleX = scale
                     scaleY = scale
                 }.defaultMinSize(minHeight = 48.dp)
-                .vansycSurfaceGlass(shape = CircleShape, accentGlow = highlighted)
-                .clickable(
+                .vansycSurfaceGlass(
+                    shape = CircleShape,
+                    level = if (highlighted) VansycGlassLevel.HIGHLIGHTED else VansycGlassLevel.FLOATING,
+                ).clickable(
                     interactionSource = interactionSource,
                     indication = ripple(bounded = true, color = studio.accentPreset.softColor),
                     onClick = onClick,
@@ -267,8 +561,8 @@ fun VansycAudioVisualizer(
         onDispose { if (isPlaying) AudioSpectrumMeter.removeConsumer() }
     }
 
-    LaunchedEffect(isPlaying, motion.reducedMotion, motion.lowEndFallback, barCount) {
-        if (!isPlaying || motion.reducedMotion) {
+    LaunchedEffect(isPlaying, motion.reducedMotion, motion.lowEndFallback, studio.reducedMotionOverride, barCount) {
+        if (!isPlaying || motion.reducedMotion || studio.reducedMotionOverride) {
             levels = FloatArray(barCount) { 0.12f }
             return@LaunchedEffect
         }
@@ -418,7 +712,7 @@ fun VansycAmbientDivider(modifier: Modifier = Modifier) {
                         colors =
                             listOf(
                                 Color.Transparent,
-                                VansycColors.PureWhite.copy(alpha = 0.14f),
+                                VansycColors.PureWhite.copy(alpha = 0.16f),
                                 Color.Transparent,
                             ),
                     ),

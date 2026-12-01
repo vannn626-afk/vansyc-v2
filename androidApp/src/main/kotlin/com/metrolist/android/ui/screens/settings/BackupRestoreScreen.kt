@@ -78,6 +78,7 @@ import com.metrolist.android.playlistimport.readPlaylistFile
 import com.metrolist.android.spotifyimport.SpotifyLoginScreen
 import com.metrolist.android.spotifyimport.SpotifyPlaylistPickerSheet
 import com.metrolist.android.spotifyimport.SpotifyPlaylistPreviewSheet
+import com.metrolist.android.spotifyimport.VansycSpotifyImportGuideSheet
 import com.metrolist.android.spotifyimport.androidSpotifyImportManager
 import com.metrolist.android.ui.component.AdaptiveModalBottomSheet
 import com.metrolist.shared.amazonmusicimport.AmazonMusicImportManager
@@ -1058,27 +1059,13 @@ fun BackupRestoreScreen(onNavigateBack: () -> Unit) {
     }
 
     PopupVisibility(visible = showSpotifyProviderDialog) {
-        ProviderChoiceDialog(
-            titleRes = Res.string.import_provider_spotify,
-            accountActionRes =
-                if (spotifyImportManager.isAuthenticated) {
-                    Res.string.import_spotify_account_playlists
-                } else {
-                    Res.string.import_connect_spotify_account
-                },
-            descriptionRes =
-                if (spotifyImportManager.isAuthenticated) {
-                    Res.string.import_spotify_account_playlists
-                } else {
-                    Res.string.import_provider_spotify_desc
-                },
-            linkPromptRes = Res.string.import_paste_spotify_link,
-            linkHintRes = Res.string.import_paste_spotify_hint,
-            input = spotifyInputUrl,
-            onConnect = {
+        VansycSpotifyImportGuideSheet(
+            isAuthenticated = spotifyImportManager.isAuthenticated,
+            linkInputState = spotifyInputUrl,
+            onConnectAccount = {
                 if (spotifyImportManager.isAuthenticated) loadSpotifyLibrary() else showSpotifyLogin = true
             },
-            onImportLink = { input ->
+            onImportPublicLink = { input ->
                 returnToImportInput = { showSpotifyProviderDialog = true }
                 handleLinkOrTextSubmitted(input)
             },

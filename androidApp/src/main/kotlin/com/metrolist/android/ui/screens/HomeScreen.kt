@@ -85,14 +85,24 @@ import com.metrolist.android.ui.component.AdaptiveModalBottomSheet
 import com.metrolist.android.ui.component.tabContentTopPadding
 import com.metrolist.android.ui.components.ErrorBox
 import com.metrolist.android.ui.components.handleItemClick
+import com.metrolist.android.data.PlayHistoryRepository
 import com.metrolist.android.ui.utils.playSong
+import com.metrolist.android.ui.vansyc.VansycAppIconStudioSheet
 import com.metrolist.android.ui.vansyc.VansycAudioVisualizer
 import com.metrolist.android.ui.vansyc.VansycColors
 import com.metrolist.android.ui.vansyc.VansycGlassCard
+import com.metrolist.android.ui.vansyc.VansycGlassLevel
 import com.metrolist.android.ui.vansyc.VansycGlassPillButton
+import com.metrolist.android.ui.vansyc.VansycLogoMark
+import com.metrolist.android.ui.vansyc.VansycMusicJournalSheet
+import com.metrolist.android.ui.vansyc.VansycStreakEngine
+import com.metrolist.android.ui.vansyc.VansycStreakFlame
+import com.metrolist.android.ui.vansyc.VansycStreakSheet
 import com.metrolist.android.ui.vansyc.VansycStudioSheet
 import com.metrolist.android.ui.vansyc.VansycVisualizerSheet
+import com.metrolist.android.ui.vansyc.VansycWeeklyRecapDialog
 import com.metrolist.android.ui.vansyc.rememberVansycStudioConfig
+import com.metrolist.android.ui.vansyc.vansycSurfaceGlass
 import com.metrolist.android.viewmodels.HomeViewModel
 import com.metrolist.shared.auth.AuthManager
 import com.metrolist.shared.db.MusicDatabase
@@ -207,6 +217,15 @@ fun HomeScreen(
     var showIslandSetupSheet by remember { mutableStateOf(false) }
     var showVansycStudioSheet by remember { mutableStateOf(false) }
     var showVisualizerSheet by remember { mutableStateOf(false) }
+    var showWeeklyRecapDialog by remember { mutableStateOf(false) }
+    var showStreakSheet by remember { mutableStateOf(false) }
+    var showAppIconStudioSheet by remember { mutableStateOf(false) }
+    var showJournalSheet by remember { mutableStateOf(false) }
+    var currentStreakDays by remember { mutableStateOf(0) }
+    val historyRepository = remember(database) { PlayHistoryRepository(database, database.dao()) }
+    LaunchedEffect(historyRepository, currentSong.value?.id) {
+        currentStreakDays = runCatching { VansycStreakEngine.compute(context, historyRepository).currentStreakDays }.getOrDefault(0)
+    }
     val studioConfig = rememberVansycStudioConfig()
     val authManager = remember { AuthManager() }
     var isRefreshing by remember { mutableStateOf(false) }
@@ -373,9 +392,14 @@ fun HomeScreen(
                                     showQuickDock = studioConfig.showHomeQuickDock,
                                     currentSong = currentSong.value,
                                     isPlaying = isPlaying.value,
+                                    streakDays = currentStreakDays,
                                     onTogglePlayPause = { playerConnection?.togglePlayPause() },
                                     onSkipNext = { playerConnection?.skipToNext() },
                                     onOpenStudio = { showVansycStudioSheet = true },
+                                    onOpenRecap = { showWeeklyRecapDialog = true },
+                                    onOpenStreak = { showStreakSheet = true },
+                                    onOpenAppIcons = { showAppIconStudioSheet = true },
+                                    onOpenJournal = { showJournalSheet = true },
                                     onOpenPosterr = onNavigateToPosterr,
                                     onOpenIsland = { showIslandSetupSheet = true },
                                     onOpenVisualizer = { showVisualizerSheet = true },
@@ -552,6 +576,27 @@ fun HomeScreen(
         )
     }
 
+    if (showWeeklyRecapDialog) {
+        VansycWeeklyRecapDialog(onDismiss = { showWeeklyRecapDialog = false })
+    }
+
+    if (showStreakSheet) {
+        VansycStreakSheet(onDismiss = { showStreakSheet = false })
+    }
+
+    if (showAppIconStudioSheet) {
+        VansycAppIconStudioSheet(onDismiss = { showAppIconStudioSheet = false })
+    }
+
+    if (showJournalSheet) {
+        val activeSong = currentSong.value
+        VansycMusicJournalSheet(
+            currentSongTitle = activeSong?.title.orEmpty(),
+            currentSongArtist = activeSong?.artists?.joinToString(", ") { it.name }.orEmpty(),
+            onDismiss = { showJournalSheet = false },
+        )
+    }
+
     PopupVisibility(visible = rootActive && showSpeedDialSurpriseMenu) {
         HomeSpeedDialSurpriseMenu(
             isPinned = uiState.speedDialSurprisePinned,
@@ -600,9 +645,14 @@ private fun VansycHomeHeroSection(
     showQuickDock: Boolean,
     currentSong: SongItem?,
     isPlaying: Boolean,
+    streakDays: Int,
     onTogglePlayPause: () -> Unit,
     onSkipNext: () -> Unit,
     onOpenStudio: () -> Unit,
+    onOpenRecap: () -> Unit,
+    onOpenStreak: () -> Unit,
+    onOpenAppIcons: () -> Unit,
+    onOpenJournal: () -> Unit,
     onOpenPosterr: () -> Unit,
     onOpenIsland: () -> Unit,
     onOpenVisualizer: () -> Unit,
@@ -628,8 +678,7 @@ private fun VansycHomeHeroSection(
         if (showGreeting) {
             VansycGlassCard(
                 modifier = Modifier.fillMaxWidth(),
-                accentGlow = isPlaying,
-                elevated = true,
+                level = if (isPlaying) VansycGlassLevel.HIGHLIGHTED else VansycGlassLevel.FLOATING,
                 contentPadding = 16.dp,
             ) {
                 Row(
@@ -637,24 +686,52 @@ private fun VansycHomeHeroSection(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        VansycLogoMark(modifier = Modifier.size(30.dp), tint = softAccent)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "VANSYC 2.0 • LEOVAN STUDIO",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = softAccent,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.4.sp,
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = if (accountName.isNotBlank()) "$greeting, $accountName" else greeting,
+                                style = MaterialTheme.typography.titleLarge,
+                                color = VansycColors.PureWhite,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+
+                    // Live Streak Pill Badge
+                    Row(
+                        modifier =
+                            Modifier
+                                .testTag("home_hero_streak_pill")
+                                .vansycSurfaceGlass(shape = RoundedCornerShape(50), level = VansycGlassLevel.CLEAR)
+                                .clickable(onClick = onOpenStreak)
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        VansycStreakFlame(streakDays = streakDays, modifier = Modifier.size(18.dp))
                         Text(
-                            text = "VANSYC • LEOVAN STUDIO",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = softAccent,
+                            text = "${streakDays}d",
+                            style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.4.sp,
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = if (accountName.isNotBlank()) "$greeting, $accountName" else greeting,
-                            style = MaterialTheme.typography.titleLarge,
                             color = VansycColors.PureWhite,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
                         )
                     }
+
                     IconButton(
                         onClick = onOpenStudio,
                         modifier = Modifier.testTag("home_hero_studio_button"),
@@ -733,23 +810,47 @@ private fun VansycHomeHeroSection(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 VansycGlassPillButton(
-                    label = "Vansyc Studio",
+                    label = "Studio 2.0",
                     icon = MetrolistIcons.Outlined.Tune,
                     highlighted = true,
                     testTagName = "home_dock_studio",
                     onClick = onOpenStudio,
                 )
                 VansycGlassPillButton(
-                    label = "Posterr",
+                    label = "Weekly Recap",
+                    icon = MetrolistIcons.Outlined.SsidChart,
+                    testTagName = "home_dock_recap",
+                    onClick = onOpenRecap,
+                )
+                VansycGlassPillButton(
+                    label = "Streak",
+                    icon = MetrolistIcons.Filled.NewReleases,
+                    testTagName = "home_dock_streak",
+                    onClick = onOpenStreak,
+                )
+                VansycGlassPillButton(
+                    label = "Posterr 2.0",
                     icon = MetrolistIcons.Outlined.Image,
                     testTagName = "home_dock_posterr",
                     onClick = onOpenPosterr,
                 )
                 VansycGlassPillButton(
-                    label = "Vansyc Island",
+                    label = "Island 2.0",
                     icon = MetrolistIcons.Outlined.Equalizer,
                     testTagName = "home_dock_island",
                     onClick = onOpenIsland,
+                )
+                VansycGlassPillButton(
+                    label = "App Icons",
+                    icon = MetrolistIcons.Outlined.LibraryMusic,
+                    testTagName = "home_dock_icons",
+                    onClick = onOpenAppIcons,
+                )
+                VansycGlassPillButton(
+                    label = "Journal",
+                    icon = MetrolistIcons.Outlined.Edit,
+                    testTagName = "home_dock_journal",
+                    onClick = onOpenJournal,
                 )
                 VansycGlassPillButton(
                     label = "Visualizer",
