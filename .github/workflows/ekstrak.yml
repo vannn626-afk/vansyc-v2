@@ -1,0 +1,23 @@
+name: Ekstrak ZIP VANSYC
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ekstrak semua file ke repo
+        run: |
+          ZIP_FILE=$(ls -1 *.zip | head -n 1)
+          unzip -o "$ZIP_FILE" -x ".github/workflows/*"
+          rm -f "$ZIP_FILE"
+          chmod +x gradlew
+          git config user.name "Mhmmd Sofandi"
+          git config user.email "vansyc@users.noreply.github.com"
+          git add -A
+          git commit -m "Upload source VANSYC" || exit 0
+          git push
