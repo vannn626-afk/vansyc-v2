@@ -603,7 +603,7 @@ fun SettingsScreen(
             VansycGlassPillButton(
                 label = "Vansyc Studio",
                 icon = MetrolistIcons.Outlined.Tune,
-                accent = true,
+                highlighted = true,
                 testTagName = "settings_open_vansyc_studio",
                 onClick = { showVansycStudio = true },
                 modifier =
