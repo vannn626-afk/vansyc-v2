@@ -37,107 +37,126 @@ def show_file(sha: str, path: str) -> str | None:
     return res.stdout if res.returncode == 0 else None
 
 
-def find_file_with_symbol(sha: str, directory: str, pattern: str) -> str | None:
+def find_files_with_symbol(sha: str, directory: str, pattern: str) -> list[str]:
     res = git("grep", "-l", pattern, sha, "--", directory, check=False)
     if res.returncode != 0:
-        return None
+        return []
+    paths = []
     for line in res.stdout.splitlines():
         if ":" in line:
-            return line.split(":", 1)[1].strip()
-    return None
+            paths.append(line.split(":", 1)[1].strip())
+    return paths
 
 
-SINGLE_ARG_LONG_CLICK = re.compile(
-    r"onTrackLongClick\s*:\s*\(?\s*\(\s*(?:\w+\s*:\s*)?SongItem\s*\)\s*->\s*Unit\s*\)?\??"
-)
+PROMPT_DECL = re.compile(r"\b(?:var|val)\s+(?:[\w.]+\.)?promptContinuePlayback\b")
+PENDING_DECL = re.compile(r"\b(?:var|val)\s+(?:[\w.]+\.)?pendingContinuePlayback\b")
+LISTENING_PROP = re.compile(r"\b(?:var|val)\s+(?:[\w.]+\.)?listeningTimes\b")
+LISTENING_FN = re.compile(r"\bfun\s+listeningTimes\s*\([^)]*enabled")
+LISTENING_COMPOSABLE_FN = re.compile(r"@Composable\s+(?:public\s+)?fun\s+listeningTimes\s*\(")
 TWO_ARG_LONG_CLICK = re.compile(
-    r"onTrackLongClick\s*:\s*\(?\s*\(\s*(?:\w+\s*:\s*)?SongItem\s*,\s*(?:\w+\s*:\s*)?List<SongItem>\s*\)"
+    r"onTrackLongClick\s*:\s*\(?\s*\(\s*(?:\w+\s*:\s*)?SongItem\s*,\s*(?:\w+\s*:\s*)?List\s*<\s*SongItem\s*>\s*,?\s*\)"
 )
 
 
-def is_compatible(sha: str, cache: dict[str, str | None]) -> bool:
-    # 1. Settings must still expose promptContinuePlayback & pendingContinuePlayback
-    settings_path = cache.get("settings_path") or "shared/src/commonMain/kotlin/com/metrolist/shared/settings/Settings.kt"
-    settings_kt = show_file(sha, settings_path) or ""
-    if not re.search(r"\b(?:var|val)\s+promptContinuePlayback\b", settings_kt):
-        found_path = find_file_with_symbol(sha, "shared/src/commonMain/kotlin/com/metrolist/shared/settings", "promptContinuePlayback")
-        if not found_path:
-            return False
-        cache["settings_path"] = found_path
-        settings_kt = show_file(sha, found_path) or ""
-        if not re.search(r"\b(?:var|val)\s+promptContinuePlayback\b", settings_kt):
-            return False
-    if not re.search(r"\b(?:var|val)\s+pendingContinuePlayback\b", settings_kt):
-        pending_path = find_file_with_symbol(sha, "shared/src/commonMain/kotlin/com/metrolist/shared/settings", "pendingContinuePlayback")
-        if not pending_path:
-            return False
-        pending_kt = show_file(sha, pending_path) or ""
-        if not re.search(r"\b(?:var|val)\s+pendingContinuePlayback\b", pending_kt):
-            return False
+def any_file_matches(sha: str, directory: str, grep_token: str, regex: re.Pattern, cache_key: str, cache: dict[str, str | None]) -> bool:
+    cached_path = cache.get(cache_key)
+    if cached_path:
+        txt = show_file(sha, cached_path)
+        if txt and regex.search(txt):
+            return True
+    for path in find_files_with_symbol(sha, directory, grep_token):
+        txt = show_file(sha, path)
+        if txt and regex.search(txt):
+            cache[cache_key] = path
+            return True
+    return False
 
-    # 2. SongMetadataState.listeningTimes must be a val property, not a @Composable fun(enabled: Boolean)
-    meta_path = cache.get("meta_path") or "shared/src/commonMain/kotlin/com/metrolist/shared/state/SongMetadataState.kt"
-    meta_kt = show_file(sha, meta_path)
-    if meta_kt is None:
-        meta_path = find_file_with_symbol(sha, "shared/src/commonMain/kotlin/com/metrolist/shared/state", "listeningTimes")
-        if not meta_path:
-            return False
-        cache["meta_path"] = meta_path
-        meta_kt = show_file(sha, meta_path) or ""
-    if re.search(r"\bfun\s+listeningTimes\s*\(", meta_kt):
-        return False
-    if not re.search(r"\bval\s+listeningTimes\b", meta_kt):
-        return False
 
-    # 3. AlbumContent.onTrackLongClick must take a single SongItem argument
+def check_commit(sha: str, cache: dict[str, str | None]) -> tuple[bool, str]:
+    # 1. Settings must declare promptContinuePlayback and pendingContinuePlayback
+    if not any_file_matches(sha, "shared/src", "promptContinuePlayback", PROMPT_DECL, "prompt_path", cache):
+        return False, "missing var/val promptContinuePlayback"
+    if not any_file_matches(sha, "shared/src", "pendingContinuePlayback", PENDING_DECL, "pending_path", cache):
+        return False, "missing var/val pendingContinuePlayback"
+
+    # 2. SongMetadataState.listeningTimes must be a property (var or val), not @Composable fun listeningTimes(enabled)
+    meta_path = cache.get("meta_path")
+    meta_kt = show_file(sha, meta_path) if meta_path else None
+    if not meta_kt or "SongMetadataState" not in meta_kt:
+        meta_kt = None
+        for path in find_files_with_symbol(sha, "shared/src", "SongMetadataState"):
+            txt = show_file(sha, path)
+            if txt and "listeningTimes" in txt and (LISTENING_PROP.search(txt) or LISTENING_FN.search(txt) or LISTENING_COMPOSABLE_FN.search(txt)):
+                cache["meta_path"] = path
+                meta_kt = txt
+                break
+    if not meta_kt:
+        return False, "missing SongMetadataState with listeningTimes"
+    if LISTENING_FN.search(meta_kt) or LISTENING_COMPOSABLE_FN.search(meta_kt):
+        return False, "SongMetadataState.listeningTimes is a @Composable fun(enabled)"
+    if not LISTENING_PROP.search(meta_kt):
+        return False, "SongMetadataState missing var/val listeningTimes"
+
+    # 3. AlbumContent.onTrackLongClick must accept single SongItem (not SongItem, List<SongItem>)
     album_path = cache.get("album_path")
-    if not album_path:
-        album_path = find_file_with_symbol(sha, "shared/src/commonMain/kotlin/com/metrolist/shared/ui", "fun AlbumContent")
-        cache["album_path"] = album_path
     album_kt = show_file(sha, album_path) if album_path else None
-    if album_kt is None:
-        album_path = find_file_with_symbol(sha, "shared/src/commonMain/kotlin/com/metrolist/shared/ui", "fun AlbumContent")
-        cache["album_path"] = album_path
-        album_kt = show_file(sha, album_path) if album_path else ""
+    if not album_kt or "fun AlbumContent" not in album_kt:
+        album_kt = None
+        for path in find_files_with_symbol(sha, "shared/src", "fun AlbumContent"):
+            txt = show_file(sha, path)
+            if txt and "onTrackLongClick" in txt:
+                cache["album_path"] = path
+                album_kt = txt
+                break
+    if not album_kt:
+        return False, "missing AlbumContent with onTrackLongClick"
     if TWO_ARG_LONG_CLICK.search(album_kt):
-        return False
-    if not SINGLE_ARG_LONG_CLICK.search(album_kt):
-        return False
+        return False, "AlbumContent.onTrackLongClick expects (SongItem, List<SongItem>)"
 
-    # 4. PlaylistContent.onTrackLongClick (if present) must also stay single-arg
+    # 4. PlaylistContent.onTrackLongClick (if present) must also not require 2 args
     playlist_path = cache.get("playlist_path")
-    if not playlist_path:
-        playlist_path = find_file_with_symbol(sha, "shared/src/commonMain/kotlin/com/metrolist/shared/ui", "fun PlaylistContent")
-        cache["playlist_path"] = playlist_path
     playlist_kt = show_file(sha, playlist_path) if playlist_path else None
+    if not playlist_kt or "fun PlaylistContent" not in playlist_kt:
+        playlist_kt = None
+        for path in find_files_with_symbol(sha, "shared/src", "fun PlaylistContent"):
+            txt = show_file(sha, path)
+            if txt:
+                cache["playlist_path"] = path
+                playlist_kt = txt
+                break
     if playlist_kt and TWO_ARG_LONG_CLICK.search(playlist_kt):
-        return False
+        return False, "PlaylistContent.onTrackLongClick expects (SongItem, List<SongItem>)"
 
-    return True
+    return True, "ok"
 
 
 checked = set()
 cache: dict[str, str | None] = {}
 found = None
+diagnostics: list[str] = []
 
 for attempt in range(5):
-    commits = git("rev-list", "HEAD").stdout.splitlines()
+    commits = git("rev-list", "HEAD", "--", "shared").stdout.splitlines()
     for sha in commits:
         if sha in checked:
             continue
         checked.add(sha)
-        if is_compatible(sha, cache):
+        ok, reason = check_commit(sha, cache)
+        if len(diagnostics) < 8:
+            subj = git("log", "-1", "--format=%h %ci %s", sha, check=False).stdout.strip()
+            diagnostics.append(f"  - {subj} => {reason}")
+        if ok:
             found = sha
             break
     if found:
         break
-    # Deepen shallow clone if breaking commits are deeper in history
     deepen = git("fetch", "--deepen=300", "origin", check=False)
     if deepen.returncode != 0:
         break
 
 if not found:
-    sys.stderr.write("ERROR: Tidak menemukan commit upstream Metrolist yang kompatibel dengan API androidApp.\n")
+    sys.stderr.write(f"ERROR: Tidak menemukan commit upstream Metrolist yang kompatibel (diperiksa {len(checked)} commit shared).\n")
+    sys.stderr.write("Diagnostik commit terbaru:\n" + "\n".join(diagnostics) + "\n")
     sys.exit(1)
 
 print(found)
