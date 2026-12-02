@@ -8,11 +8,145 @@ set -euo pipefail
 UPSTREAM_REPO="https://github.com/MetrolistGroup/Metrolist.git"
 
 if [ ! -f "shared/build.gradle.kts" ]; then
-    echo ">>> Modul :shared tidak ditemukan. Mengambil branch utama upstream Metrolist..."
+    echo ">>> Modul :shared tidak ditemukan. Mengambil upstream Metrolist yang kompatibel dengan androidApp..."
     TMP_DIR="$(mktemp -d)"
     trap 'rm -rf "$TMP_DIR"' EXIT
 
-    git clone --depth 1 "$UPSTREAM_REPO" "$TMP_DIR/upstream"
+    git clone --depth 200 --single-branch "$UPSTREAM_REPO" "$TMP_DIR/upstream"
+
+    COMPAT_SHA="$(
+        python3 - "$TMP_DIR/upstream" <<'PYEOF'
+import re
+import subprocess
+import sys
+
+repo = sys.argv[1]
+
+
+def git(*args, check=True):
+    return subprocess.run(
+        ["git", "-C", repo, *args],
+        capture_output=True,
+        text=True,
+        check=check,
+    )
+
+
+def show_file(sha: str, path: str) -> str | None:
+    res = git("show", f"{sha}:{path}", check=False)
+    return res.stdout if res.returncode == 0 else None
+
+
+def find_file_with_symbol(sha: str, directory: str, pattern: str) -> str | None:
+    res = git("grep", "-l", pattern, sha, "--", directory, check=False)
+    if res.returncode != 0:
+        return None
+    for line in res.stdout.splitlines():
+        if ":" in line:
+            return line.split(":", 1)[1].strip()
+    return None
+
+
+SINGLE_ARG_LONG_CLICK = re.compile(
+    r"onTrackLongClick\s*:\s*\(?\s*\(\s*(?:\w+\s*:\s*)?SongItem\s*\)\s*->\s*Unit\s*\)?\??"
+)
+TWO_ARG_LONG_CLICK = re.compile(
+    r"onTrackLongClick\s*:\s*\(?\s*\(\s*(?:\w+\s*:\s*)?SongItem\s*,\s*(?:\w+\s*:\s*)?List<SongItem>\s*\)"
+)
+
+
+def is_compatible(sha: str, cache: dict[str, str | None]) -> bool:
+    # 1. Settings must still expose promptContinuePlayback & pendingContinuePlayback
+    settings_path = cache.get("settings_path") or "shared/src/commonMain/kotlin/com/metrolist/shared/settings/Settings.kt"
+    settings_kt = show_file(sha, settings_path) or ""
+    if not re.search(r"\b(?:var|val)\s+promptContinuePlayback\b", settings_kt):
+        found_path = find_file_with_symbol(sha, "shared/src/commonMain/kotlin/com/metrolist/shared/settings", "promptContinuePlayback")
+        if not found_path:
+            return False
+        cache["settings_path"] = found_path
+        settings_kt = show_file(sha, found_path) or ""
+        if not re.search(r"\b(?:var|val)\s+promptContinuePlayback\b", settings_kt):
+            return False
+    if not re.search(r"\b(?:var|val)\s+pendingContinuePlayback\b", settings_kt):
+        pending_path = find_file_with_symbol(sha, "shared/src/commonMain/kotlin/com/metrolist/shared/settings", "pendingContinuePlayback")
+        if not pending_path:
+            return False
+        pending_kt = show_file(sha, pending_path) or ""
+        if not re.search(r"\b(?:var|val)\s+pendingContinuePlayback\b", pending_kt):
+            return False
+
+    # 2. SongMetadataState.listeningTimes must be a val property, not a @Composable fun(enabled: Boolean)
+    meta_path = cache.get("meta_path") or "shared/src/commonMain/kotlin/com/metrolist/shared/state/SongMetadataState.kt"
+    meta_kt = show_file(sha, meta_path)
+    if meta_kt is None:
+        meta_path = find_file_with_symbol(sha, "shared/src/commonMain/kotlin/com/metrolist/shared/state", "listeningTimes")
+        if not meta_path:
+            return False
+        cache["meta_path"] = meta_path
+        meta_kt = show_file(sha, meta_path) or ""
+    if re.search(r"\bfun\s+listeningTimes\s*\(", meta_kt):
+        return False
+    if not re.search(r"\bval\s+listeningTimes\b", meta_kt):
+        return False
+
+    # 3. AlbumContent.onTrackLongClick must take a single SongItem argument
+    album_path = cache.get("album_path")
+    if not album_path:
+        album_path = find_file_with_symbol(sha, "shared/src/commonMain/kotlin/com/metrolist/shared/ui", "fun AlbumContent")
+        cache["album_path"] = album_path
+    album_kt = show_file(sha, album_path) if album_path else None
+    if album_kt is None:
+        album_path = find_file_with_symbol(sha, "shared/src/commonMain/kotlin/com/metrolist/shared/ui", "fun AlbumContent")
+        cache["album_path"] = album_path
+        album_kt = show_file(sha, album_path) if album_path else ""
+    if TWO_ARG_LONG_CLICK.search(album_kt):
+        return False
+    if not SINGLE_ARG_LONG_CLICK.search(album_kt):
+        return False
+
+    # 4. PlaylistContent.onTrackLongClick (if present) must also stay single-arg
+    playlist_path = cache.get("playlist_path")
+    if not playlist_path:
+        playlist_path = find_file_with_symbol(sha, "shared/src/commonMain/kotlin/com/metrolist/shared/ui", "fun PlaylistContent")
+        cache["playlist_path"] = playlist_path
+    playlist_kt = show_file(sha, playlist_path) if playlist_path else None
+    if playlist_kt and TWO_ARG_LONG_CLICK.search(playlist_kt):
+        return False
+
+    return True
+
+
+checked = set()
+cache: dict[str, str | None] = {}
+found = None
+
+for attempt in range(5):
+    commits = git("rev-list", "HEAD").stdout.splitlines()
+    for sha in commits:
+        if sha in checked:
+            continue
+        checked.add(sha)
+        if is_compatible(sha, cache):
+            found = sha
+            break
+    if found:
+        break
+    # Deepen shallow clone if breaking commits are deeper in history
+    deepen = git("fetch", "--deepen=300", "origin", check=False)
+    if deepen.returncode != 0:
+        break
+
+if not found:
+    sys.stderr.write("ERROR: Tidak menemukan commit upstream Metrolist yang kompatibel dengan API androidApp.\n")
+    sys.exit(1)
+
+print(found)
+PYEOF
+    )"
+
+    git -C "$TMP_DIR/upstream" checkout --quiet "$COMPAT_SHA"
+    echo ">>> Menggunakan commit upstream Metrolist yang kompatibel:"
+    git -C "$TMP_DIR/upstream" log -1 --format="    %H (%ci) %s"
 
     rm -rf shared
     cp -a "$TMP_DIR/upstream/shared" ./shared

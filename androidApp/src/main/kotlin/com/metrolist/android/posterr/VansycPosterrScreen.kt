@@ -1325,7 +1325,7 @@ private fun SavedPosterThumbnailCard(
         modifier =
             Modifier
                 .width(136.dp)
-                .vansycSurfaceGlass(VansycGlassLevel.FROSTED, RoundedCornerShape(18.dp))
+                .vansycSurfaceGlass(shape = RoundedCornerShape(18.dp), level = VansycGlassLevel.FROSTED)
                 .padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
