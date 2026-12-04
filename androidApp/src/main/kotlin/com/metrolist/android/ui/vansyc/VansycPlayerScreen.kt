@@ -12,7 +12,7 @@ import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility as CoreAnimatedVisibility
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -1160,26 +1160,10 @@ private fun VansycPlayerArtworkDeck(
             }
 
             // Double-Tap Heart Burst Indicator
-            CoreAnimatedVisibility(
+            VansycHeartBurstOverlay(
                 visible = showHeartBurst,
-                enter = fadeIn() + scaleIn(initialScale = 0.55f),
-                exit = fadeOut() + scaleOut(targetScale = 1.25f),
-            ) {
-                Box(
-                    modifier =
-                        Modifier
-                            .size(82.dp)
-                            .vansycRoleGlass(VansycGlassRole.ISLAND, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = MetrolistIcons.Filled.Favorite,
-                        contentDescription = null,
-                        tint = softAccent,
-                        modifier = Modifier.size(40.dp),
-                    )
-                }
-            }
+                softAccent = softAccent,
+            )
 
             // Top-Left Artwork <-> Vinyl Toggle Pill
             Row(
@@ -1606,3 +1590,31 @@ private fun PlayerGlassDockAction(
         )
     }
 }
+
+@Composable
+private fun VansycHeartBurstOverlay(
+    visible: Boolean,
+    softAccent: Color,
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn() + scaleIn(initialScale = 0.55f),
+        exit = fadeOut() + scaleOut(targetScale = 1.25f),
+    ) {
+        Box(
+            modifier =
+                Modifier
+                    .size(82.dp)
+                    .vansycRoleGlass(VansycGlassRole.ISLAND, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = MetrolistIcons.Filled.Favorite,
+                contentDescription = null,
+                tint = softAccent,
+                modifier = Modifier.size(40.dp),
+            )
+        }
+    }
+}
+
