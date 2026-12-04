@@ -59,12 +59,12 @@ import java.util.Calendar
  * Converts a real local [HistoryEntry] into a playable [SongItem] for Continue Listening playback.
  */
 fun HistoryEntry.toPlayableSongItem(): SongItem {
-    val durationSec =
+    val durationSec: Long? =
         duration?.let { raw ->
             when {
                 raw <= 0L -> null
-                raw > 10_000L -> (raw / 1000L).toInt().coerceAtLeast(1)
-                else -> raw.toInt()
+                raw > 10_000L -> (raw / 1000L).coerceAtLeast(1L)
+                else -> raw
             }
         }
     return SongItem(

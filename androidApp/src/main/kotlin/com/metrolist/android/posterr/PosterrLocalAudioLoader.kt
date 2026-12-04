@@ -64,8 +64,11 @@ fun SongItem.toPosterrTrack(sourceBadge: String = "Online"): PosterrTrackCandida
         title = title.ifBlank { "Untitled Track" },
         artist = artists.joinToString(", ") { it.name }.ifBlank { "Unknown Artist" },
         album = album?.name.orEmpty(),
-        durationSec = duration?.takeIf { it > 0 } ?: 208,
-        artworkUrl = thumbnail.takeIf { it.isNotBlank() },
+        durationSec =
+            duration?.takeIf { it > 0L }?.let { raw ->
+                if (raw > 10_000L) (raw / 1000L).toInt().coerceAtLeast(1) else raw.toInt()
+            } ?: 208,
+        artworkUrl = thumbnail?.takeIf { it.isNotBlank() },
         sourceBadge = sourceBadge,
     )
 

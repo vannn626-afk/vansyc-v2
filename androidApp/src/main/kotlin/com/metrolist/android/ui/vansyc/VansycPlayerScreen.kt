@@ -12,7 +12,7 @@ import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedVisibility as CoreAnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -1160,7 +1160,7 @@ private fun VansycPlayerArtworkDeck(
             }
 
             // Double-Tap Heart Burst Indicator
-            AnimatedVisibility(
+            CoreAnimatedVisibility(
                 visible = showHeartBurst,
                 enter = fadeIn() + scaleIn(initialScale = 0.55f),
                 exit = fadeOut() + scaleOut(targetScale = 1.25f),
