@@ -145,8 +145,14 @@ fun MetrolistTheme(
         }
 
     val colorScheme =
-        remember(baseColorScheme, pureBlack, darkTheme) {
-            val themed = baseColorScheme.withVansycLiquidGlass(darkTheme)
+        remember(baseColorScheme, pureBlack, darkTheme, studioConfig.accentPreset) {
+            val themed =
+                baseColorScheme.withVansycLiquidGlass(darkTheme).copy(
+                    primary = studioConfig.accentPreset.primaryColor,
+                    secondary = studioConfig.accentPreset.softColor,
+                    surfaceTint = studioConfig.accentPreset.primaryColor,
+                    onPrimaryContainer = if (darkTheme) studioConfig.accentPreset.softColor else Color(0xFF0B2552),
+                )
             if (darkTheme && pureBlack) {
                 themed.pureBlack()
             } else {

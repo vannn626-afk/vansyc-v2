@@ -18,6 +18,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -30,6 +31,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -72,7 +74,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
@@ -86,24 +87,22 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.SingletonImageLoader
-import coil3.request.ImageRequest
-import coil3.request.SuccessResult
-import coil3.request.allowHardware
-import coil3.toBitmap
+import com.metrolist.android.playback.LocalPlayerConnection
 import com.metrolist.android.ui.vansyc.VansycAmbientBackdrop
+import com.metrolist.android.ui.vansyc.VansycArtworkColorExtractor
 import com.metrolist.android.ui.vansyc.VansycColors
 import com.metrolist.android.ui.vansyc.VansycGlassCard
 import com.metrolist.android.ui.vansyc.VansycGlassLevel
-import com.metrolist.android.ui.vansyc.VansycGlassPillButton
 import com.metrolist.android.ui.vansyc.VansycGlassRole
 import com.metrolist.android.ui.vansyc.VansycLogoMark
 import com.metrolist.android.ui.vansyc.VansycSectionHeader
 import com.metrolist.android.ui.vansyc.rememberVansycStudioConfig
+import com.metrolist.android.ui.vansyc.vansycFilterChipBorder
+import com.metrolist.android.ui.vansyc.vansycFilterChipColors
 import com.metrolist.android.ui.vansyc.vansycRoleGlass
 import com.metrolist.android.ui.vansyc.vansycSurfaceGlass
+import com.metrolist.android.ui.vansyc.vansycTextFieldColors
 import com.metrolist.shared.db.MusicDatabase
-import com.metrolist.shared.db.entities.Song
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.posterr_saved_gallery
 import com.metrolist.shared.generated.resources.posterr_segmentation_failed
@@ -139,6 +138,13 @@ private val POSTERR_TEMPLATES =
             cardStyle = PosterrCardStyle.LIQUID_GLASS,
         ),
         PosterrTemplatePreset(
+            id = "vinyl_story",
+            title = "Vinyl Spin Story",
+            subtitle = "Floating vinyl disc + album sleeve",
+            aspectRatio = PosterrAspectRatio.STORY_9_16,
+            cardStyle = PosterrCardStyle.MINIMAL_PLAYER,
+        ),
+        PosterrTemplatePreset(
             id = "editorial_4_5",
             title = "4:5 Editorial",
             subtitle = "Album poster framing & depth",
@@ -153,6 +159,13 @@ private val POSTERR_TEMPLATES =
             cardStyle = PosterrCardStyle.CRYSTAL_BLUE,
         ),
         PosterrTemplatePreset(
+            id = "obsidian_4_5",
+            title = "Minimal Obsidian",
+            subtitle = "Ultra-clean dark matte optical card",
+            aspectRatio = PosterrAspectRatio.PORTRAIT_4_5,
+            cardStyle = PosterrCardStyle.PREMIUM_DARK,
+        ),
+        PosterrTemplatePreset(
             id = "square_pill",
             title = "1:1 Now Playing",
             subtitle = "Square frame + floating pill",
@@ -163,12 +176,12 @@ private val POSTERR_TEMPLATES =
 
 private val POSTERR_ACCENT_SWATCHES =
     listOf(
-        Color(0xFF3B82F6) to AndroidColor.rgb(59, 130, 246),
-        Color(0xFF60A5FA) to AndroidColor.rgb(96, 165, 250),
+        Color(0xFF3985FF) to AndroidColor.rgb(57, 133, 255),
+        Color(0xFF72ACFF) to AndroidColor.rgb(114, 172, 255),
+        Color(0xFF56B6FF) to AndroidColor.rgb(86, 182, 255),
+        Color(0xFF1E5ED6) to AndroidColor.rgb(30, 94, 214),
         Color(0xFFFFFFFF) to AndroidColor.WHITE,
-        Color(0xFFA78BFA) to AndroidColor.rgb(167, 139, 250),
-        Color(0xFFF43F5E) to AndroidColor.rgb(244, 63, 94),
-        Color(0xFFF59E0B) to AndroidColor.rgb(245, 158, 11),
+        Color(0xFFBFC7D5) to AndroidColor.rgb(191, 199, 213),
     )
 
 private const val MAX_MASK_HISTORY = 8
@@ -191,7 +204,9 @@ fun VansycPosterrScreen(
     val softAccent = studio.accentPreset.softColor
 
     val database: MusicDatabase = koinInject()
-    val librarySongs by remember(database) { database.dao().songsByCreateDateAsc() }.collectAsState(initial = emptyList())
+    val playerConnection = LocalPlayerConnection.current
+    val currentPlayingSong = playerConnection?.currentSong?.collectAsState()?.value
+    val queueSongs = playerConnection?.queueSongs?.collectAsState()?.value.orEmpty()
 
     val engine = remember(context) { PosterrSegmentationEngine(context) }
     DisposableEffect(engine) { onDispose { engine.close() } }
@@ -218,6 +233,7 @@ fun VansycPosterrScreen(
     var selectedCardIndex by remember { mutableIntStateOf(0) }
     var editMode by remember { mutableStateOf(PosterrEditMode.CARDS) }
     var defaultCardStyle by remember { mutableStateOf(PosterrCardStyle.LIQUID_GLASS) }
+    var inspectorExpanded by remember { mutableStateOf(true) }
 
     var brushAddsForeground by remember { mutableStateOf(true) }
     var brushSizePx by remember { mutableFloatStateOf(44f) }
@@ -226,6 +242,7 @@ fun VansycPosterrScreen(
 
     var tuning by remember { mutableStateOf(PosterrBackgroundTuning()) }
     var showMusicPicker by remember { mutableStateOf(false) }
+    var replacingCardIndex by remember { mutableStateOf<Int?>(null) }
     var showAddTextDialog by remember { mutableStateOf(false) }
     var showTutorial by remember { mutableStateOf(false) }
     var previewBoxSize by remember { mutableStateOf(IntSize.Zero) }
@@ -304,12 +321,25 @@ fun VansycPosterrScreen(
         }
     }
 
-    // Seed initial card only when seedSongIds were explicitly provided (e.g., from Player)
-    LaunchedEffect(librarySongs, seedSongIds) {
-        if (cards.isEmpty() && seedSongIds.isNotEmpty() && librarySongs.isNotEmpty()) {
-            val seeded = librarySongs.filter { it.id in seedSongIds }.take(3)
+    // Seed initial card when seedSongIds were explicitly provided (checks active player, queue, AND database)
+    LaunchedEffect(seedSongIds, currentPlayingSong, queueSongs) {
+        if (cards.isEmpty() && seedSongIds.isNotEmpty()) {
+            val fromPlayer =
+                buildList {
+                    currentPlayingSong?.takeIf { it.id in seedSongIds }?.let { add(it.toPosterrTrack("Now Playing")) }
+                    queueSongs.filter { it.id in seedSongIds }.forEach { add(it.toPosterrTrack("Queue")) }
+                }
+            val missingIds = seedSongIds.filter { id -> fromPlayer.none { it.id == id } }
+            val fromDb =
+                if (missingIds.isNotEmpty()) {
+                    runCatching { database.dao().getSongsByIds(missingIds).map { it.toPosterrTrack("Library") } }
+                        .getOrDefault(emptyList())
+                } else {
+                    emptyList()
+                }
+            val seeded = (fromPlayer + fromDb).distinctBy { it.id }.take(3)
             if (seeded.isNotEmpty()) {
-                cards = seeded.mapIndexed { idx, song -> buildCardFromSong(context, song, idx, defaultCardStyle) }
+                cards = seeded.mapIndexed { idx, track -> buildCardFromTrack(context, track, idx, defaultCardStyle) }
             }
         }
     }
@@ -396,11 +426,11 @@ fun VansycPosterrScreen(
                 title = {
                     Column {
                         Text(
-                            text = "POSTERR 3.0",
+                            text = "VANSYC POSTERR",
                             style = MaterialTheme.typography.labelSmall,
                             color = softAccent,
                             fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.6.sp,
+                            letterSpacing = 1.8.sp,
                         )
                         Text(
                             text = if (originalPhoto == null) "Depth Music Studio" else "3-Layer Editor",
@@ -533,7 +563,25 @@ fun VansycPosterrScreen(
                                     .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(24.dp))
                                     .background(VansycColors.DeepGraphite)
                                     .onSizeChanged { previewBoxSize = it }
-                                    .pointerInput(editMode, selectedCardIndex, cards.size, previewBoxSize) {
+                                    .pointerInput(editMode, cards, previewBoxSize) {
+                                        if (editMode == PosterrEditMode.CARDS && cards.size > 1) {
+                                            detectTapGestures { offset ->
+                                                val w = previewBoxSize.width.coerceAtLeast(1).toFloat()
+                                                val h = previewBoxSize.height.coerceAtLeast(1).toFloat()
+                                                val tapX = offset.x / w
+                                                val tapY = offset.y / h
+                                                val nearestIdx =
+                                                    cards.indices.minByOrNull { idx ->
+                                                        val dx = cards[idx].normalizedX - tapX
+                                                        val dy = cards[idx].normalizedY - tapY
+                                                        dx * dx + dy * dy
+                                                    }
+                                                if (nearestIdx != null) {
+                                                    selectedCardIndex = nearestIdx
+                                                }
+                                            }
+                                        }
+                                    }.pointerInput(editMode, selectedCardIndex, cards.size, previewBoxSize) {
                                         if (editMode == PosterrEditMode.CARDS && cards.isNotEmpty()) {
                                             detectTransformGestures { _, pan, zoom, rotation ->
                                                 val w = previewBoxSize.width.coerceAtLeast(1).toFloat()
@@ -720,310 +768,449 @@ fun VansycPosterrScreen(
                         }
                     }
 
-                    // Mode Tabs + Contextual Liquid Glass Inspector Panel
+                    // Mode Tabs + Collapsible Optical Liquid Glass Inspector Panel
                     VansycGlassCard(
                         modifier = Modifier.fillMaxWidth(),
                         level = VansycGlassLevel.FLOATING,
                         contentPadding = 12.dp,
                     ) {
                         Column(
-                            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = if (inspectorExpanded) 264.dp else 54.dp)
+                                    .verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                PosterrEditMode.entries.forEach { mode ->
-                                    FilterChip(
-                                        selected = editMode == mode,
-                                        onClick = {
-                                            editMode = mode
-                                            tuning = tuning.copy(showMaskOverlay = mode == PosterrEditMode.MASK)
-                                        },
-                                        label = { Text(mode.label) },
-                                        modifier = Modifier.testTag("posterr_mode_${mode.name.lowercase()}"),
-                                    )
+                                Row(
+                                    modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    PosterrEditMode.entries.forEach { mode ->
+                                        val isModeSelected = editMode == mode
+                                        FilterChip(
+                                            selected = isModeSelected,
+                                            onClick = {
+                                                editMode = mode
+                                                inspectorExpanded = true
+                                                tuning = tuning.copy(showMaskOverlay = mode == PosterrEditMode.MASK)
+                                            },
+                                            label = { Text(mode.label) },
+                                            colors = vansycFilterChipColors(accent = accent, softAccent = softAccent),
+                                            border = vansycFilterChipBorder(selected = isModeSelected, softAccent = softAccent),
+                                            shape = CircleShape,
+                                            modifier = Modifier.testTag("posterr_mode_${mode.name.lowercase()}"),
+                                        )
+                                    }
                                 }
-                                Spacer(Modifier.weight(1f))
                                 TextButton(onClick = { launchPhotoPicker() }) {
-                                    Text("Swap Photo", color = softAccent, style = MaterialTheme.typography.labelSmall)
+                                    Text("Photo", color = softAccent, style = MaterialTheme.typography.labelSmall)
+                                }
+                                TextButton(
+                                    onClick = { inspectorExpanded = !inspectorExpanded },
+                                    modifier = Modifier.testTag("posterr_toggle_inspector"),
+                                ) {
+                                    Text(
+                                        text = if (inspectorExpanded) "Hide" else "Tools",
+                                        color = VansycColors.SilverMist,
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
                                 }
                             }
 
-                            when (editMode) {
-                                PosterrEditMode.CARDS -> {
-                                    if (cards.isEmpty()) {
-                                        Text(
-                                            text = "No music cards yet. Tap ADD MUSIC above to pick songs from your Search, Recent, Favorites, Playlists, Albums, or Artists.",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = VansycColors.SilverMist,
-                                        )
-                                    } else {
-                                        val activeIdx = selectedCardIndex.coerceIn(0, cards.lastIndex)
-                                        val activeCard = cards[activeIdx]
+                            if (inspectorExpanded) {
+                                when (editMode) {
+                                    PosterrEditMode.CARDS -> {
+                                        if (cards.isEmpty()) {
+                                            Text(
+                                                text = "Tap + ADD MUSIC above to search YouTube Music, pick playing/recent songs, or import local device tracks.",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = VansycColors.SilverMist,
+                                            )
+                                        } else {
+                                            val activeIdx = selectedCardIndex.coerceIn(0, cards.lastIndex)
+                                            val activeCard = cards[activeIdx]
 
-                                        // Card Selector + Layer Order + Delete
+                                            // Card Selector + Replace + Layer Order + Delete
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                cards.forEachIndexed { idx, card ->
+                                                    val isCardSelected = idx == activeIdx
+                                                    FilterChip(
+                                                        selected = isCardSelected,
+                                                        onClick = { selectedCardIndex = idx },
+                                                        label = {
+                                                            Text(
+                                                                text = "${idx + 1}. ${card.title}",
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis,
+                                                            )
+                                                        },
+                                                        colors = vansycFilterChipColors(accent = accent, softAccent = softAccent),
+                                                        border = vansycFilterChipBorder(selected = isCardSelected, softAccent = softAccent),
+                                                        shape = CircleShape,
+                                                    )
+                                                }
+                                                FilterChip(
+                                                    selected = false,
+                                                    onClick = {
+                                                        replacingCardIndex = activeIdx
+                                                        showMusicPicker = true
+                                                    },
+                                                    label = { Text("Replace") },
+                                                    colors = vansycFilterChipColors(accent = accent, softAccent = softAccent),
+                                                    border = vansycFilterChipBorder(selected = false, softAccent = softAccent),
+                                                    shape = CircleShape,
+                                                    modifier = Modifier.testTag("posterr_replace_card"),
+                                                )
+                                                FilterChip(
+                                                    selected = activeCard.behindSubject,
+                                                    onClick = {
+                                                        val updated = cards.toMutableList()
+                                                        updated[activeIdx] = activeCard.copy(behindSubject = !activeCard.behindSubject)
+                                                        updateCardsWithHistory(updated)
+                                                    },
+                                                    label = {
+                                                        Text(if (activeCard.behindSubject) "Behind Subject" else "In Front")
+                                                    },
+                                                    colors = vansycFilterChipColors(accent = accent, softAccent = softAccent),
+                                                    border = vansycFilterChipBorder(selected = activeCard.behindSubject, softAccent = softAccent),
+                                                    shape = CircleShape,
+                                                    modifier = Modifier.testTag("posterr_layer_depth_toggle"),
+                                                )
+                                                if (cards.size > 1 && activeIdx < cards.lastIndex) {
+                                                    FilterChip(
+                                                        selected = false,
+                                                        onClick = {
+                                                            val list = cards.toMutableList()
+                                                            val item = list.removeAt(activeIdx)
+                                                            list.add(activeIdx + 1, item)
+                                                            updateCardsWithHistory(list)
+                                                            selectedCardIndex = activeIdx + 1
+                                                        },
+                                                        label = { Text("Front") },
+                                                        colors = vansycFilterChipColors(accent = accent, softAccent = softAccent),
+                                                        border = vansycFilterChipBorder(selected = false, softAccent = softAccent),
+                                                        shape = CircleShape,
+                                                    )
+                                                }
+                                                if (cards.size > 1 && activeIdx > 0) {
+                                                    FilterChip(
+                                                        selected = false,
+                                                        onClick = {
+                                                            val list = cards.toMutableList()
+                                                            val item = list.removeAt(activeIdx)
+                                                            list.add(activeIdx - 1, item)
+                                                            updateCardsWithHistory(list)
+                                                            selectedCardIndex = activeIdx - 1
+                                                        },
+                                                        label = { Text("Back") },
+                                                        colors = vansycFilterChipColors(accent = accent, softAccent = softAccent),
+                                                        border = vansycFilterChipBorder(selected = false, softAccent = softAccent),
+                                                        shape = CircleShape,
+                                                    )
+                                                }
+                                                FilterChip(
+                                                    selected = false,
+                                                    onClick = {
+                                                        val list = cards.toMutableList().also { it.removeAt(activeIdx) }
+                                                        updateCardsWithHistory(list)
+                                                    },
+                                                    label = { Text("Remove") },
+                                                    colors = vansycFilterChipColors(accent = accent, softAccent = softAccent),
+                                                    border = vansycFilterChipBorder(selected = false, softAccent = softAccent),
+                                                    shape = CircleShape,
+                                                )
+                                            }
+
+                                            // 7 Card Style Chips
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            ) {
+                                                PosterrCardStyle.entries.forEach { style ->
+                                                    val isStyleSelected = activeCard.style == style
+                                                    FilterChip(
+                                                        selected = isStyleSelected,
+                                                        onClick = {
+                                                            val updated = cards.toMutableList()
+                                                            updated[activeIdx] = activeCard.copy(style = style)
+                                                            updateCardsWithHistory(updated)
+                                                        },
+                                                        label = { Text(style.label) },
+                                                        colors = vansycFilterChipColors(accent = accent, softAccent = softAccent),
+                                                        border = vansycFilterChipBorder(selected = isStyleSelected, softAccent = softAccent),
+                                                        shape = CircleShape,
+                                                        modifier = Modifier.testTag("posterr_style_${style.name.lowercase()}"),
+                                                    )
+                                                }
+                                            }
+
+                                            // Tint Swatches + Waveform / Progress toggles
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Text("Tint", style = MaterialTheme.typography.labelSmall, color = VansycColors.SilverMist)
+                                                FilterChip(
+                                                    selected = false,
+                                                    onClick = {
+                                                        val extracted = VansycArtworkColorExtractor.extractHarmonizedAccent(activeCard.artwork)
+                                                        val updated = cards.toMutableList()
+                                                        updated[activeIdx] = activeCard.copy(customAccentArgb = extracted)
+                                                        updateCardsWithHistory(updated, recordHistory = false)
+                                                        Toast.makeText(
+                                                            context,
+                                                            if (activeCard.artwork != null) "Artwork harmony tint applied" else "Electric Blue tint applied",
+                                                            Toast.LENGTH_SHORT,
+                                                        ).show()
+                                                    },
+                                                    label = { Text("Auto Tint") },
+                                                    colors = vansycFilterChipColors(accent = accent, softAccent = softAccent),
+                                                    border = vansycFilterChipBorder(selected = false, softAccent = softAccent),
+                                                    shape = CircleShape,
+                                                    modifier = Modifier.testTag("posterr_auto_harmony_tint"),
+                                                )
+                                                POSTERR_ACCENT_SWATCHES.forEach { (swatchColor, swatchArgb) ->
+                                                    val selected = activeCard.customAccentArgb == swatchArgb
+                                                    Box(
+                                                        modifier =
+                                                            Modifier
+                                                                .size(26.dp)
+                                                                .clip(CircleShape)
+                                                                .background(swatchColor)
+                                                                .border(
+                                                                    width = if (selected) 2.dp else 1.dp,
+                                                                    color = if (selected) VansycColors.PureWhite else Color.White.copy(alpha = 0.25f),
+                                                                    shape = CircleShape,
+                                                                ).clickable {
+                                                                    val updated = cards.toMutableList()
+                                                                    updated[activeIdx] = activeCard.copy(customAccentArgb = swatchArgb)
+                                                                    updateCardsWithHistory(updated, recordHistory = false)
+                                                                },
+                                                    )
+                                                }
+                                                Spacer(Modifier.width(4.dp))
+                                                FilterChip(
+                                                    selected = activeCard.showWaveform,
+                                                    onClick = {
+                                                        val updated = cards.toMutableList()
+                                                        updated[activeIdx] = activeCard.copy(showWaveform = !activeCard.showWaveform)
+                                                        updateCardsWithHistory(updated, recordHistory = false)
+                                                    },
+                                                    label = { Text("Waveform") },
+                                                    colors = vansycFilterChipColors(accent = accent, softAccent = softAccent),
+                                                    border = vansycFilterChipBorder(selected = activeCard.showWaveform, softAccent = softAccent),
+                                                    shape = CircleShape,
+                                                )
+                                                FilterChip(
+                                                    selected = activeCard.showProgress,
+                                                    onClick = {
+                                                        val updated = cards.toMutableList()
+                                                        updated[activeIdx] = activeCard.copy(showProgress = !activeCard.showProgress)
+                                                        updateCardsWithHistory(updated, recordHistory = false)
+                                                    },
+                                                    label = { Text("Progress") },
+                                                    colors = vansycFilterChipColors(accent = accent, softAccent = softAccent),
+                                                    border = vansycFilterChipBorder(selected = activeCard.showProgress, softAccent = softAccent),
+                                                    shape = CircleShape,
+                                                )
+                                            }
+
+                                            CompactSliderRow(
+                                                label = "Opacity",
+                                                value = activeCard.opacity,
+                                                range = 0.35f..1f,
+                                                accent = accent,
+                                                softAccent = softAccent,
+                                                onValueChange = { v ->
+                                                    cards = cards.toMutableList().also { it[activeIdx] = activeCard.copy(opacity = v) }
+                                                },
+                                            )
+                                            CompactSliderRow(
+                                                label = "3D Tilt",
+                                                value = activeCard.perspectiveYDeg,
+                                                range = -28f..28f,
+                                                accent = accent,
+                                                softAccent = softAccent,
+                                                onValueChange = { v ->
+                                                    cards = cards.toMutableList().also { it[activeIdx] = activeCard.copy(perspectiveYDeg = v) }
+                                                },
+                                            )
+                                            CompactSliderRow(
+                                                label = "Shadow",
+                                                value = activeCard.shadowRadius,
+                                                range = 0f..56f,
+                                                accent = accent,
+                                                softAccent = softAccent,
+                                                onValueChange = { v ->
+                                                    cards = cards.toMutableList().also { it[activeIdx] = activeCard.copy(shadowRadius = v) }
+                                                },
+                                            )
+                                        }
+
+                                        // Custom Text Overlays Quick Chips
+                                        if (textOverlays.isNotEmpty()) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            ) {
+                                                textOverlays.forEach { overlay ->
+                                                    FilterChip(
+                                                        selected = overlay.behindSubject,
+                                                        onClick = {
+                                                            textOverlays =
+                                                                textOverlays.map {
+                                                                    if (it.id == overlay.id) it.copy(behindSubject = !it.behindSubject) else it
+                                                                }
+                                                        },
+                                                        label = {
+                                                            Text(
+                                                                "${overlay.text} (${if (overlay.behindSubject) "Behind" else "Front"})",
+                                                                maxLines = 1,
+                                                            )
+                                                        },
+                                                        colors = vansycFilterChipColors(accent = accent, softAccent = softAccent),
+                                                        border = vansycFilterChipBorder(selected = overlay.behindSubject, softAccent = softAccent),
+                                                        shape = CircleShape,
+                                                    )
+                                                }
+                                                FilterChip(
+                                                    selected = false,
+                                                    onClick = { textOverlays = emptyList() },
+                                                    label = { Text("Clear Text") },
+                                                    colors = vansycFilterChipColors(accent = accent, softAccent = softAccent),
+                                                    border = vansycFilterChipBorder(selected = false, softAccent = softAccent),
+                                                    shape = CircleShape,
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    PosterrEditMode.MASK -> {
                                         Row(
                                             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         ) {
-                                            cards.forEachIndexed { idx, card ->
-                                                FilterChip(
-                                                    selected = idx == activeIdx,
-                                                    onClick = { selectedCardIndex = idx },
-                                                    label = {
-                                                        Text(
-                                                            text = "${idx + 1}. ${card.title}",
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis,
-                                                        )
-                                                    },
-                                                )
-                                            }
-                                            if (cards.size > 1 && activeIdx < cards.lastIndex) {
-                                                FilterChip(
-                                                    selected = false,
-                                                    onClick = {
-                                                        val list = cards.toMutableList()
-                                                        val item = list.removeAt(activeIdx)
-                                                        list.add(activeIdx + 1, item)
-                                                        updateCardsWithHistory(list)
-                                                        selectedCardIndex = activeIdx + 1
-                                                    },
-                                                    label = { Text("Front") },
-                                                )
-                                            }
-                                            if (cards.size > 1 && activeIdx > 0) {
-                                                FilterChip(
-                                                    selected = false,
-                                                    onClick = {
-                                                        val list = cards.toMutableList()
-                                                        val item = list.removeAt(activeIdx)
-                                                        list.add(activeIdx - 1, item)
-                                                        updateCardsWithHistory(list)
-                                                        selectedCardIndex = activeIdx - 1
-                                                    },
-                                                    label = { Text("Back") },
-                                                )
-                                            }
+                                            FilterChip(
+                                                selected = brushAddsForeground,
+                                                onClick = { brushAddsForeground = true },
+                                                label = { Text("Restore Subject") },
+                                                colors = vansycFilterChipColors(accent = accent, softAccent = softAccent),
+                                                border = vansycFilterChipBorder(selected = brushAddsForeground, softAccent = softAccent),
+                                                shape = CircleShape,
+                                            )
+                                            FilterChip(
+                                                selected = !brushAddsForeground,
+                                                onClick = { brushAddsForeground = false },
+                                                label = { Text("Erase Mask") },
+                                                colors = vansycFilterChipColors(accent = accent, softAccent = softAccent),
+                                                border = vansycFilterChipBorder(selected = !brushAddsForeground, softAccent = softAccent),
+                                                shape = CircleShape,
+                                            )
+                                            FilterChip(
+                                                selected = tuning.showMaskOverlay,
+                                                onClick = { tuning = tuning.copy(showMaskOverlay = !tuning.showMaskOverlay) },
+                                                label = { Text("Blue Tint") },
+                                                colors = vansycFilterChipColors(accent = accent, softAccent = softAccent),
+                                                border = vansycFilterChipBorder(selected = tuning.showMaskOverlay, softAccent = softAccent),
+                                                shape = CircleShape,
+                                            )
                                             FilterChip(
                                                 selected = false,
                                                 onClick = {
-                                                    val list = cards.toMutableList().also { it.removeAt(activeIdx) }
-                                                    updateCardsWithHistory(list)
+                                                    val current = alphaMask ?: return@FilterChip
+                                                    pushMaskSnapshot()
+                                                    val inverted = engine.invertMask(current)
+                                                    alphaMask = inverted
+                                                    foregroundCutout = engine.buildForegroundCutout(activePhoto, inverted)
+                                                    maskRevision++
                                                 },
-                                                label = { Text("Remove") },
+                                                label = { Text("Invert") },
+                                                colors = vansycFilterChipColors(accent = accent, softAccent = softAccent),
+                                                border = vansycFilterChipBorder(selected = false, softAccent = softAccent),
+                                                shape = CircleShape,
                                             )
                                         }
-
-                                        // 7 Card Style Chips
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        ) {
-                                            PosterrCardStyle.entries.forEach { style ->
-                                                FilterChip(
-                                                    selected = activeCard.style == style,
-                                                    onClick = {
-                                                        val updated = cards.toMutableList()
-                                                        updated[activeIdx] = activeCard.copy(style = style)
-                                                        updateCardsWithHistory(updated)
-                                                    },
-                                                    label = { Text(style.label) },
-                                                    modifier = Modifier.testTag("posterr_style_${style.name.lowercase()}"),
-                                                )
-                                            }
-                                        }
-
-                                        // Accent Swatches
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            Text("Tint", style = MaterialTheme.typography.labelSmall, color = VansycColors.SilverMist)
-                                            POSTERR_ACCENT_SWATCHES.forEach { (swatchColor, swatchArgb) ->
-                                                val selected = activeCard.customAccentArgb == swatchArgb
-                                                Box(
-                                                    modifier =
-                                                        Modifier
-                                                            .size(28.dp)
-                                                            .clip(CircleShape)
-                                                            .background(swatchColor)
-                                                            .border(
-                                                                width = if (selected) 2.dp else 1.dp,
-                                                                color = if (selected) VansycColors.PureWhite else Color.White.copy(alpha = 0.25f),
-                                                                shape = CircleShape,
-                                                            ).clickable {
-                                                                val updated = cards.toMutableList()
-                                                                updated[activeIdx] = activeCard.copy(customAccentArgb = swatchArgb)
-                                                                updateCardsWithHistory(updated, recordHistory = false)
-                                                            },
-                                                )
-                                            }
-                                        }
-
                                         CompactSliderRow(
-                                            label = "Opacity",
-                                            value = activeCard.opacity,
-                                            range = 0.35f..1f,
+                                            label = "Brush",
+                                            value = brushSizePx,
+                                            range = 14f..110f,
                                             accent = accent,
                                             softAccent = softAccent,
-                                            onValueChange = { v ->
-                                                cards = cards.toMutableList().also { it[activeIdx] = activeCard.copy(opacity = v) }
-                                            },
+                                            onValueChange = { brushSizePx = it },
                                         )
                                         CompactSliderRow(
-                                            label = "3D Tilt",
-                                            value = activeCard.perspectiveYDeg,
-                                            range = -28f..28f,
+                                            label = "Feather",
+                                            value = edgeFeather,
+                                            range = 0.05f..0.45f,
                                             accent = accent,
                                             softAccent = softAccent,
-                                            onValueChange = { v ->
-                                                cards = cards.toMutableList().also { it[activeIdx] = activeCard.copy(perspectiveYDeg = v) }
-                                            },
-                                        )
-                                        CompactSliderRow(
-                                            label = "Shadow",
-                                            value = activeCard.shadowRadius,
-                                            range = 0f..56f,
-                                            accent = accent,
-                                            softAccent = softAccent,
-                                            onValueChange = { v ->
-                                                cards = cards.toMutableList().also { it[activeIdx] = activeCard.copy(shadowRadius = v) }
+                                            onValueChange = { feather ->
+                                                edgeFeather = feather
+                                                val conf = rawConfidence ?: return@CompactSliderRow
+                                                scope.launch {
+                                                    val refined = engine.refineMaskFromConfidence(activePhoto.width, activePhoto.height, conf, maskThreshold, feather)
+                                                    alphaMask = refined
+                                                    foregroundCutout = withContext(Dispatchers.Default) { engine.buildForegroundCutout(activePhoto, refined) }
+                                                    maskRevision++
+                                                }
                                             },
                                         )
                                     }
 
-                                    // Custom Text Overlays Quick Chips
-                                    if (textOverlays.isNotEmpty()) {
+                                    PosterrEditMode.CANVAS -> {
                                         Row(
                                             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         ) {
-                                            textOverlays.forEach { overlay ->
+                                            PosterrAspectRatio.entries.forEach { ratio ->
+                                                val isRatioSelected = tuning.aspectRatio == ratio
                                                 FilterChip(
-                                                    selected = overlay.behindSubject,
-                                                    onClick = {
-                                                        textOverlays =
-                                                            textOverlays.map {
-                                                                if (it.id == overlay.id) it.copy(behindSubject = !it.behindSubject) else it
-                                                            }
-                                                    },
-                                                    label = {
-                                                        Text(
-                                                            "${overlay.text} (${if (overlay.behindSubject) "Behind" else "Front"})",
-                                                            maxLines = 1,
-                                                        )
-                                                    },
+                                                    selected = isRatioSelected,
+                                                    onClick = { tuning = tuning.copy(aspectRatio = ratio) },
+                                                    label = { Text(ratio.label) },
+                                                    colors = vansycFilterChipColors(accent = accent, softAccent = softAccent),
+                                                    border = vansycFilterChipBorder(selected = isRatioSelected, softAccent = softAccent),
+                                                    shape = CircleShape,
                                                 )
                                             }
                                             FilterChip(
-                                                selected = false,
-                                                onClick = { textOverlays = emptyList() },
-                                                label = { Text("Clear Text") },
+                                                selected = tuning.showWatermark,
+                                                onClick = { tuning = tuning.copy(showWatermark = !tuning.showWatermark) },
+                                                label = { Text("VANSYC Mark") },
+                                                colors = vansycFilterChipColors(accent = accent, softAccent = softAccent),
+                                                border = vansycFilterChipBorder(selected = tuning.showWatermark, softAccent = softAccent),
+                                                shape = CircleShape,
                                             )
                                         }
-                                    }
-                                }
-
-                                PosterrEditMode.MASK -> {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        FilterChip(
-                                            selected = brushAddsForeground,
-                                            onClick = { brushAddsForeground = true },
-                                            label = { Text("Restore Subject") },
+                                        CompactSliderRow(
+                                            label = "Dim",
+                                            value = tuning.dimAlpha,
+                                            range = 0f..0.60f,
+                                            accent = accent,
+                                            softAccent = softAccent,
+                                            onValueChange = { tuning = tuning.copy(dimAlpha = it) },
                                         )
-                                        FilterChip(
-                                            selected = !brushAddsForeground,
-                                            onClick = { brushAddsForeground = false },
-                                            label = { Text("Erase Mask") },
-                                        )
-                                        FilterChip(
-                                            selected = tuning.showMaskOverlay,
-                                            onClick = { tuning = tuning.copy(showMaskOverlay = !tuning.showMaskOverlay) },
-                                            label = { Text("Blue Tint") },
-                                        )
-                                        FilterChip(
-                                            selected = false,
-                                            onClick = {
-                                                val current = alphaMask ?: return@FilterChip
-                                                pushMaskSnapshot()
-                                                val inverted = engine.invertMask(current)
-                                                alphaMask = inverted
-                                                foregroundCutout = engine.buildForegroundCutout(activePhoto, inverted)
-                                                maskRevision++
-                                            },
-                                            label = { Text("Invert") },
+                                        CompactSliderRow(
+                                            label = "Vignette",
+                                            value = tuning.vignetteStrength,
+                                            range = 0f..0.85f,
+                                            accent = accent,
+                                            softAccent = softAccent,
+                                            onValueChange = { tuning = tuning.copy(vignetteStrength = it) },
                                         )
                                     }
-                                    CompactSliderRow(
-                                        label = "Brush",
-                                        value = brushSizePx,
-                                        range = 14f..110f,
-                                        accent = accent,
-                                        softAccent = softAccent,
-                                        onValueChange = { brushSizePx = it },
-                                    )
-                                    CompactSliderRow(
-                                        label = "Feather",
-                                        value = edgeFeather,
-                                        range = 0.05f..0.45f,
-                                        accent = accent,
-                                        softAccent = softAccent,
-                                        onValueChange = { feather ->
-                                            edgeFeather = feather
-                                            val conf = rawConfidence ?: return@CompactSliderRow
-                                            scope.launch {
-                                                val refined = engine.refineMaskFromConfidence(activePhoto.width, activePhoto.height, conf, maskThreshold, feather)
-                                                alphaMask = refined
-                                                foregroundCutout = withContext(Dispatchers.Default) { engine.buildForegroundCutout(activePhoto, refined) }
-                                                maskRevision++
-                                            }
-                                        },
-                                    )
-                                }
-
-                                PosterrEditMode.CANVAS -> {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        PosterrAspectRatio.entries.forEach { ratio ->
-                                            FilterChip(
-                                                selected = tuning.aspectRatio == ratio,
-                                                onClick = { tuning = tuning.copy(aspectRatio = ratio) },
-                                                label = { Text(ratio.label) },
-                                            )
-                                        }
-                                        FilterChip(
-                                            selected = tuning.showWatermark,
-                                            onClick = { tuning = tuning.copy(showWatermark = !tuning.showWatermark) },
-                                            label = { Text("VANSYC Mark") },
-                                        )
-                                    }
-                                    CompactSliderRow(
-                                        label = "Dim",
-                                        value = tuning.dimAlpha,
-                                        range = 0f..0.60f,
-                                        accent = accent,
-                                        softAccent = softAccent,
-                                        onValueChange = { tuning = tuning.copy(dimAlpha = it) },
-                                    )
-                                    CompactSliderRow(
-                                        label = "Vignette",
-                                        value = tuning.vignetteStrength,
-                                        range = 0f..0.85f,
-                                        accent = accent,
-                                        softAccent = softAccent,
-                                        onValueChange = { tuning = tuning.copy(vignetteStrength = it) },
-                                    )
                                 }
                             }
                         }
@@ -1033,19 +1220,42 @@ fun VansycPosterrScreen(
         }
     }
 
-    // Real Library Tabbed Music Picker Sheet
+    // Real Multi-Source Tabbed Music Picker Sheet (Player, Library, History, YouTube Music, Device Audio)
     if (showMusicPicker) {
         PosterrMusicPickerSheet(
             database = database,
-            onSelectSong = { song ->
+            isReplacingCard = replacingCardIndex != null,
+            onSelectTrack = { track ->
+                val replaceAt = replacingCardIndex
                 scope.launch {
-                    val card = buildCardFromSong(context, song, cards.size, defaultCardStyle)
-                    updateCardsWithHistory(cards + card)
-                    selectedCardIndex = cards.lastIndex.coerceAtLeast(0)
+                    val freshCard = buildCardFromTrack(context, track, replaceAt ?: cards.size, defaultCardStyle)
+                    if (replaceAt != null && replaceAt in cards.indices) {
+                        val existing = cards[replaceAt]
+                        val swapped =
+                            existing.copy(
+                                id = freshCard.id,
+                                title = freshCard.title,
+                                artist = freshCard.artist,
+                                albumName = freshCard.albumName,
+                                durationLabel = freshCard.durationLabel,
+                                elapsedLabel = freshCard.elapsedLabel,
+                                artwork = freshCard.artwork,
+                            )
+                        val updated = cards.toMutableList().also { it[replaceAt] = swapped }
+                        updateCardsWithHistory(updated)
+                        selectedCardIndex = replaceAt
+                    } else {
+                        updateCardsWithHistory(cards + freshCard)
+                        selectedCardIndex = cards.lastIndex.coerceAtLeast(0)
+                    }
+                    replacingCardIndex = null
                     showMusicPicker = false
                 }
             },
-            onDismiss = { showMusicPicker = false },
+            onDismiss = {
+                replacingCardIndex = null
+                showMusicPicker = false
+            },
         )
     }
 
@@ -1066,12 +1276,17 @@ fun VansycPosterrScreen(
                         onValueChange = { draftText = it },
                         placeholder = { Text("e.g., LATE NIGHT SESSION") },
                         singleLine = true,
+                        colors = vansycTextFieldColors(accent = accent),
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth(),
                     )
                     FilterChip(
                         selected = behindSubject,
                         onClick = { behindSubject = !behindSubject },
                         label = { Text(if (behindSubject) "Layer 2: Behind Subject" else "Layer 4: Above Subject") },
+                        colors = vansycFilterChipColors(accent = accent, softAccent = softAccent),
+                        border = vansycFilterChipBorder(selected = behindSubject, softAccent = softAccent),
+                        shape = CircleShape,
                     )
                 }
             },
@@ -1461,9 +1676,9 @@ private fun CompactSliderRow(
     }
 }
 
-private suspend fun buildCardFromSong(
+private suspend fun buildCardFromTrack(
     context: Context,
-    song: Song,
+    track: PosterrTrackCandidate,
     index: Int,
     style: PosterrCardStyle,
 ): PosterrCardModel {
@@ -1476,27 +1691,16 @@ private suspend fun buildCardFromSong(
             Triple(0.50f, 0.48f, 0f),
         )
     val (x, y, rot) = presets[index % presets.size]
-    val artBitmap =
-        withContext(Dispatchers.IO) {
-            val url = song.thumbnailUrl ?: return@withContext null
-            val request =
-                ImageRequest
-                    .Builder(context)
-                    .data(url)
-                    .allowHardware(false)
-                    .build()
-            val result = SingletonImageLoader.get(context).execute(request)
-            (result as? SuccessResult)?.image?.toBitmap()
-        }
-    val totalSec = song.song.duration.takeIf { it > 0 } ?: 208
+    val artBitmap = PosterrLocalAudioLoader.loadArtworkBitmap(context, track)
+    val totalSec = track.durationSec.takeIf { it > 0 } ?: 208
     val durationLabel = "%d:%02d".format(totalSec / 60, totalSec % 60)
     val elapsedSec = (totalSec * 0.62f).toInt()
     val elapsedLabel = "%d:%02d".format(elapsedSec / 60, elapsedSec % 60)
     return PosterrCardModel(
-        id = "${song.id}_${System.currentTimeMillis()}_$index",
-        title = song.title,
-        artist = song.artists.joinToString(", ") { it.name }.ifBlank { "Unknown Artist" },
-        albumName = (song.album?.title ?: song.song.albumName).orEmpty(),
+        id = "${track.id}_${System.currentTimeMillis()}_$index",
+        title = track.title,
+        artist = track.artist,
+        albumName = track.album,
         durationLabel = durationLabel,
         elapsedLabel = elapsedLabel,
         artwork = artBitmap,

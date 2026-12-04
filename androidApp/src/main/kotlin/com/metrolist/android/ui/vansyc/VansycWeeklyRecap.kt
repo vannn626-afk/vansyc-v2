@@ -821,10 +821,14 @@ private fun RecapCustomizeExportSlide(
             Spacer(Modifier.height(8.dp))
             Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 RecapStoryTheme.entries.forEach { theme ->
+                    val isSelected = selectedTheme == theme
                     FilterChip(
-                        selected = selectedTheme == theme,
+                        selected = isSelected,
                         onClick = { onSelectTheme(theme) },
                         label = { Text(theme.label) },
+                        shape = CircleShape,
+                        colors = vansycFilterChipColors(accent = activeAccent, softAccent = activeAccent),
+                        border = vansycFilterChipBorder(selected = isSelected, softAccent = activeAccent),
                     )
                 }
             }
@@ -853,10 +857,38 @@ private fun RecapCustomizeExportSlide(
             Text("VISIBLE STATS ON EXPORT", style = MaterialTheme.typography.labelSmall, color = activeAccent, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
             Spacer(Modifier.height(8.dp))
             Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = showTime, onClick = onToggleTime, label = { Text("Listen Time") })
-                FilterChip(selected = showTopSong, onClick = onToggleTopSong, label = { Text("Top Track") })
-                FilterChip(selected = showTopArtist, onClick = onToggleTopArtist, label = { Text("Top Artist") })
-                FilterChip(selected = showRhythm, onClick = onToggleRhythm, label = { Text("Rhythm") })
+                FilterChip(
+                    selected = showTime,
+                    onClick = onToggleTime,
+                    label = { Text("Listen Time") },
+                    shape = CircleShape,
+                    colors = vansycFilterChipColors(accent = activeAccent, softAccent = activeAccent),
+                    border = vansycFilterChipBorder(selected = showTime, softAccent = activeAccent),
+                )
+                FilterChip(
+                    selected = showTopSong,
+                    onClick = onToggleTopSong,
+                    label = { Text("Top Track") },
+                    shape = CircleShape,
+                    colors = vansycFilterChipColors(accent = activeAccent, softAccent = activeAccent),
+                    border = vansycFilterChipBorder(selected = showTopSong, softAccent = activeAccent),
+                )
+                FilterChip(
+                    selected = showTopArtist,
+                    onClick = onToggleTopArtist,
+                    label = { Text("Top Artist") },
+                    shape = CircleShape,
+                    colors = vansycFilterChipColors(accent = activeAccent, softAccent = activeAccent),
+                    border = vansycFilterChipBorder(selected = showTopArtist, softAccent = activeAccent),
+                )
+                FilterChip(
+                    selected = showRhythm,
+                    onClick = onToggleRhythm,
+                    label = { Text("Rhythm") },
+                    shape = CircleShape,
+                    colors = vansycFilterChipColors(accent = activeAccent, softAccent = activeAccent),
+                    border = vansycFilterChipBorder(selected = showRhythm, softAccent = activeAccent),
+                )
             }
         }
 

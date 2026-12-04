@@ -39,11 +39,11 @@ import kotlin.math.roundToInt
 
 enum class PosterrCardStyle(val label: String) {
     LIQUID_GLASS("Liquid Glass"),
-    MINIMAL_PLAYER("Minimal"),
-    ALBUM_ARTWORK("Album Art"),
-    COMPACT_NOW_PLAYING("Compact Pill"),
-    FLOATING_WIDGET("Frost Widget"),
-    PREMIUM_DARK("Obsidian Pro"),
+    MINIMAL_PLAYER("Minimal Vinyl"),
+    ALBUM_ARTWORK("Album Artwork"),
+    COMPACT_NOW_PLAYING("Compact Player"),
+    FLOATING_WIDGET("Premium White"),
+    PREMIUM_DARK("Minimal Obsidian"),
     CRYSTAL_BLUE("Crystal Blue"),
 }
 
@@ -78,8 +78,11 @@ data class PosterrCardModel(
     val style: PosterrCardStyle = PosterrCardStyle.LIQUID_GLASS,
     val blueAccent: Boolean = true,
     val sparkleHighlight: Boolean = true,
+    val showProgress: Boolean = true,
+    val showWaveform: Boolean = false,
     val fontScale: Float = 1f,
     val customAccentArgb: Int? = null,
+    val behindSubject: Boolean = true,
 )
 
 data class PosterrTextOverlay(
@@ -313,28 +316,15 @@ object PosterrCompositor {
         }
 
         // Layer 2b: Music cards positioned behind the foreground subject (respecting list Z-order)
-        val baseCardWidth = resolvedW * 0.37f
-        cards.forEach { card ->
-            val (w, h) =
-                when (card.style) {
-                    PosterrCardStyle.COMPACT_NOW_PLAYING -> (baseCardWidth * 1.42f * card.scale) to (baseCardWidth * 0.44f * card.scale)
-                    PosterrCardStyle.ALBUM_ARTWORK -> (baseCardWidth * 1.05f * card.scale) to (baseCardWidth * 1.24f * card.scale)
-                    else -> (baseCardWidth * card.scale) to (baseCardWidth * 1.42f * card.scale)
-                }
-            drawMusicCard(
-                canvas = canvas,
-                card = card,
-                centerX = card.normalizedX * resolvedW,
-                centerY = card.normalizedY * resolvedH,
-                cardWidth = w,
-                cardHeight = h,
-            )
-        }
+        drawCardList(canvas, cards.filter { it.behindSubject }, resolvedW, resolvedH)
 
-        // Layer 3: Extracted foreground subject overlapping & occluding the music cards
+        // Layer 3: Extracted foreground subject overlapping & occluding behind-subject cards
         if (foregroundCutout != null) {
             drawTransformedLayer(canvas, foregroundCutout, resolvedW, resolvedH, tuning, bitmapPaint)
         }
+
+        // Layer 3b: Optional music cards elevated in front of the foreground subject
+        drawCardList(canvas, cards.filterNot { it.behindSubject }, resolvedW, resolvedH)
 
         // Optional foreground text overlays
         textOverlays.filterNot { it.behindSubject }.forEach { overlay ->
@@ -346,7 +336,7 @@ object PosterrCompositor {
             val overlayPaint =
                 Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
                     alpha = 115
-                    colorFilter = PorterDuffColorFilter(Color.rgb(59, 130, 246), PorterDuff.Mode.SRC_IN)
+                    colorFilter = PorterDuffColorFilter(Color.rgb(57, 133, 255), PorterDuff.Mode.SRC_IN)
                 }
             drawTransformedLayer(canvas, alphaMaskForOverlay, resolvedW, resolvedH, tuning, overlayPaint)
         }
@@ -365,6 +355,32 @@ object PosterrCompositor {
         }
 
         return output
+    }
+
+    private fun drawCardList(
+        canvas: Canvas,
+        cards: List<PosterrCardModel>,
+        resolvedW: Int,
+        resolvedH: Int,
+    ) {
+        if (cards.isEmpty()) return
+        val baseCardWidth = resolvedW * 0.37f
+        cards.forEach { card ->
+            val (w, h) =
+                when (card.style) {
+                    PosterrCardStyle.COMPACT_NOW_PLAYING -> (baseCardWidth * 1.42f * card.scale) to (baseCardWidth * 0.44f * card.scale)
+                    PosterrCardStyle.ALBUM_ARTWORK -> (baseCardWidth * 1.05f * card.scale) to (baseCardWidth * 1.24f * card.scale)
+                    else -> (baseCardWidth * card.scale) to (baseCardWidth * 1.42f * card.scale)
+                }
+            drawMusicCard(
+                canvas = canvas,
+                card = card,
+                centerX = card.normalizedX * resolvedW,
+                centerY = card.normalizedY * resolvedH,
+                cardWidth = w,
+                cardHeight = h,
+            )
+        }
     }
 
     private fun drawTextOverlay(
@@ -407,8 +423,8 @@ object PosterrCompositor {
                             pillRect.top,
                             pillRect.right,
                             pillRect.bottom,
-                            Color.argb(165, 24, 28, 38),
-                            Color.argb(145, 10, 12, 18),
+                            Color.argb(158, 25, 30, 40),
+                            Color.argb(138, 8, 9, 12),
                             Shader.TileMode.CLAMP,
                         )
                 }
@@ -416,7 +432,7 @@ object PosterrCompositor {
                 Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     style = Paint.Style.STROKE
                     strokeWidth = 2f
-                    color = Color.argb(115, 255, 255, 255)
+                    color = Color.argb(110, 255, 255, 255)
                 }
             canvas.drawRoundRect(pillRect, pillRect.height() / 2f, pillRect.height() / 2f, pillPaint)
             canvas.drawRoundRect(pillRect, pillRect.height() / 2f, pillRect.height() / 2f, rimPaint)
@@ -457,7 +473,7 @@ object PosterrCompositor {
         val alphaInt = (card.opacity.coerceIn(0.15f, 1f) * 255).toInt()
         val isLight = card.style == PosterrCardStyle.FLOATING_WIDGET
         val resolvedAccentArgb =
-            card.customAccentArgb ?: if (card.blueAccent) Color.rgb(59, 130, 246) else Color.WHITE
+            card.customAccentArgb ?: if (card.blueAccent) Color.rgb(57, 133, 255) else Color.WHITE
 
         val bgPaint =
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -469,19 +485,20 @@ object PosterrCompositor {
                                 0f,
                                 cardWidth,
                                 cardHeight,
-                                Color.argb((alphaInt * 0.88f).toInt(), 32, 37, 48),
-                                Color.argb((alphaInt * 0.74f).toInt(), 12, 14, 20),
+                                Color.argb((alphaInt * 0.72f).toInt(), 28, 34, 46),
+                                Color.argb((alphaInt * 0.58f).toInt(), 10, 13, 20),
                                 Shader.TileMode.CLAMP,
                             )
 
                         PosterrCardStyle.MINIMAL_PLAYER ->
+                            // Floating Vinyl: dark obsidian smoked glass letting vinyl & cover pop
                             LinearGradient(
                                 0f,
                                 0f,
-                                0f,
+                                cardWidth,
                                 cardHeight,
-                                Color.argb((alphaInt * 0.56f).toInt(), 20, 22, 28),
-                                Color.argb((alphaInt * 0.56f).toInt(), 8, 9, 12),
+                                Color.argb((alphaInt * 0.76f).toInt(), 22, 26, 36),
+                                Color.argb((alphaInt * 0.68f).toInt(), 8, 9, 12),
                                 Shader.TileMode.CLAMP,
                             )
 
@@ -491,29 +508,31 @@ object PosterrCompositor {
                                 0f,
                                 0f,
                                 cardHeight,
-                                Color.argb(alphaInt, 20, 22, 29),
-                                Color.argb(alphaInt, 10, 11, 16),
+                                Color.argb((alphaInt * 0.92f).toInt(), 17, 20, 27),
+                                Color.argb((alphaInt * 0.96f).toInt(), 8, 9, 12),
                                 Shader.TileMode.CLAMP,
                             )
 
                         PosterrCardStyle.FLOATING_WIDGET ->
+                            // Premium White optical frost card
                             LinearGradient(
                                 0f,
                                 0f,
                                 cardWidth,
                                 cardHeight,
-                                Color.argb(alphaInt, 246, 248, 253),
-                                Color.argb((alphaInt * 0.90f).toInt(), 214, 224, 240),
+                                Color.argb((alphaInt * 0.94f).toInt(), 248, 250, 254),
+                                Color.argb((alphaInt * 0.88f).toInt(), 222, 231, 246),
                                 Shader.TileMode.CLAMP,
                             )
 
                         PosterrCardStyle.PREMIUM_DARK ->
+                            // Minimal Obsidian
                             LinearGradient(
                                 0f,
                                 0f,
                                 0f,
                                 cardHeight,
-                                Color.argb(alphaInt, 18, 20, 26),
+                                Color.argb(alphaInt, 17, 20, 27),
                                 Color.argb(alphaInt, 8, 9, 12),
                                 Shader.TileMode.CLAMP,
                             )
@@ -524,8 +543,8 @@ object PosterrCompositor {
                                 0f,
                                 cardWidth,
                                 cardHeight,
-                                Color.argb((alphaInt * 0.92f).toInt(), 26, 62, 132),
-                                Color.argb((alphaInt * 0.84f).toInt(), 10, 20, 48),
+                                Color.argb((alphaInt * 0.82f).toInt(), 26, 66, 146),
+                                Color.argb((alphaInt * 0.74f).toInt(), 10, 21, 50),
                                 Shader.TileMode.CLAMP,
                             )
 
@@ -535,8 +554,8 @@ object PosterrCompositor {
                                 0f,
                                 cardWidth,
                                 cardHeight,
-                                Color.argb(alphaInt, 26, 30, 40),
-                                Color.argb(alphaInt, 12, 14, 20),
+                                Color.argb(alphaInt, 25, 30, 40),
+                                Color.argb(alphaInt, 11, 14, 21),
                                 Shader.TileMode.CLAMP,
                             )
                     }
@@ -545,6 +564,24 @@ object PosterrCompositor {
                 }
             }
         canvas.drawRoundRect(rect, radius, radius, bgPaint)
+
+        // Optical top specular glass reflection band on glass cards
+        if (card.style == PosterrCardStyle.LIQUID_GLASS || card.style == PosterrCardStyle.CRYSTAL_BLUE || card.style == PosterrCardStyle.MINIMAL_PLAYER) {
+            val sheenPaint =
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader =
+                        LinearGradient(
+                            0f,
+                            0f,
+                            0f,
+                            cardHeight * 0.42f,
+                            Color.argb(38, 255, 255, 255),
+                            Color.TRANSPARENT,
+                            Shader.TileMode.CLAMP,
+                        )
+                }
+            canvas.drawRoundRect(rect, radius, radius, sheenPaint)
+        }
 
         val accentWithBorderAlpha = (resolvedAccentArgb and 0x00FFFFFF) or (175 shl 24)
         val borderPaint =
@@ -558,13 +595,13 @@ object PosterrCompositor {
                         cardWidth,
                         cardHeight,
                         intArrayOf(
-                            Color.argb(165, 255, 255, 255),
+                            Color.argb(if (isLight) 210 else 155, 255, 255, 255),
                             if (card.blueAccent || card.customAccentArgb != null || card.style == PosterrCardStyle.CRYSTAL_BLUE) {
                                 accentWithBorderAlpha
                             } else {
-                                Color.argb(75, 255, 255, 255)
+                                Color.argb(72, 255, 255, 255)
                             },
-                            Color.argb(42, 255, 255, 255),
+                            Color.argb(40, 255, 255, 255),
                         ),
                         floatArrayOf(0f, 0.5f, 1f),
                         Shader.TileMode.CLAMP,
@@ -573,8 +610,20 @@ object PosterrCompositor {
         canvas.drawRoundRect(rect, radius, radius, borderPaint)
 
         val pad = if (card.style == PosterrCardStyle.ALBUM_ARTWORK) cardWidth * 0.055f else cardWidth * 0.075f
-        val artSize = cardWidth - pad * 2f
-        val artRect = RectF(pad, pad, pad + artSize, pad + artSize)
+        val fullArtSize = cardWidth - pad * 2f
+        val artRect =
+            if (card.style == PosterrCardStyle.MINIMAL_PLAYER) {
+                // Floating Vinyl: sleeve sits slightly left while dark vinyl record emerges to the right
+                val sleeveSize = fullArtSize * 0.78f
+                val discCenterX = pad + sleeveSize * 0.94f
+                val discCenterY = pad + sleeveSize * 0.50f
+                val discRadius = sleeveSize * 0.44f
+                drawVinylDisc(canvas, discCenterX, discCenterY, discRadius, resolvedAccentArgb)
+                RectF(pad, pad, pad + sleeveSize, pad + sleeveSize)
+            } else {
+                RectF(pad, pad, pad + fullArtSize, pad + fullArtSize)
+            }
+        val artSize = fullArtSize
         val artRadius = radius * 0.65f
         val artPath = Path().apply { addRoundRect(artRect, artRadius, artRadius, Path.Direction.CW) }
 
@@ -591,7 +640,7 @@ object PosterrCompositor {
                             artRect.top,
                             artRect.right,
                             artRect.bottom,
-                            Color.rgb(23, 25, 31),
+                            Color.rgb(17, 20, 27),
                             resolvedAccentArgb,
                             Shader.TileMode.CLAMP,
                         )
@@ -601,9 +650,9 @@ object PosterrCompositor {
         canvas.restore()
 
         val clampedFont = card.fontScale.coerceIn(0.80f, 1.30f)
-        val primaryText = if (isLight) Color.rgb(12, 14, 18) else Color.WHITE
-        val secondaryText = if (isLight) Color.rgb(78, 86, 102) else Color.rgb(191, 197, 209)
-        val textTop = artRect.bottom + cardHeight * 0.056f
+        val primaryText = if (isLight) Color.rgb(8, 9, 12) else Color.WHITE
+        val secondaryText = if (isLight) Color.rgb(74, 84, 102) else Color.rgb(191, 199, 213)
+        val textTop = (if (card.style == PosterrCardStyle.MINIMAL_PLAYER) pad + fullArtSize * 0.82f else artRect.bottom) + cardHeight * 0.054f
 
         val titlePaint =
             TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -611,7 +660,7 @@ object PosterrCompositor {
                 textSize = cardWidth * 0.076f * clampedFont
                 typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             }
-        val ellipsizedTitle = TextUtils.ellipsize(card.title, titlePaint, artSize * 0.94f, TextUtils.TruncateAt.END).toString()
+        val ellipsizedTitle = TextUtils.ellipsize(card.title, titlePaint, artSize * 0.96f, TextUtils.TruncateAt.END).toString()
         canvas.drawText(ellipsizedTitle, pad, textTop, titlePaint)
 
         val subtitleText =
@@ -625,34 +674,51 @@ object PosterrCompositor {
                 color = secondaryText
                 textSize = cardWidth * 0.054f * clampedFont
             }
-        val ellipsizedArtist = TextUtils.ellipsize(subtitleText, artistPaint, artSize * 0.94f, TextUtils.TruncateAt.END).toString()
+        val ellipsizedArtist = TextUtils.ellipsize(subtitleText, artistPaint, artSize * 0.96f, TextUtils.TruncateAt.END).toString()
         canvas.drawText(ellipsizedArtist, pad, textTop + cardWidth * 0.074f * clampedFont, artistPaint)
 
-        // Album Artwork Poster style keeps it clean & editorial (no transport controls)
+        // Album Artwork style stays clean & editorial unless waveform is explicitly enabled
         if (card.style != PosterrCardStyle.ALBUM_ARTWORK) {
-            val barY = textTop + cardWidth * 0.140f
-            val barH = cardWidth * 0.018f
-            val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (isLight) Color.argb(45, 0, 0, 0) else Color.argb(65, 255, 255, 255) }
-            val fillPaint =
-                Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = if (card.blueAccent || card.customAccentArgb != null) resolvedAccentArgb else primaryText
-                }
-            canvas.drawRoundRect(RectF(pad, barY, pad + artSize, barY + barH), barH, barH, trackPaint)
-            canvas.drawRoundRect(RectF(pad, barY, pad + artSize * card.progress.coerceIn(0f, 1f), barY + barH), barH, barH, fillPaint)
+            val barY = textTop + cardWidth * 0.138f
+            if (card.showWaveform) {
+                drawStylizedWaveform(
+                    canvas = canvas,
+                    left = pad,
+                    centerY = barY + cardWidth * 0.020f,
+                    width = artSize,
+                    maxHeight = cardWidth * 0.068f,
+                    progress = card.progress,
+                    seed = card.title.hashCode(),
+                    activeColor = resolvedAccentArgb,
+                    inactiveColor = if (isLight) Color.argb(55, 8, 9, 12) else Color.argb(72, 255, 255, 255),
+                )
+            } else if (card.showProgress) {
+                val barH = cardWidth * 0.018f
+                val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (isLight) Color.argb(45, 0, 0, 0) else Color.argb(65, 255, 255, 255) }
+                val fillPaint =
+                    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = if (card.blueAccent || card.customAccentArgb != null) resolvedAccentArgb else primaryText
+                    }
+                canvas.drawRoundRect(RectF(pad, barY, pad + artSize, barY + barH), barH, barH, trackPaint)
+                canvas.drawRoundRect(RectF(pad, barY, pad + artSize * card.progress.coerceIn(0f, 1f), barY + barH), barH, barH, fillPaint)
+            }
 
-            val timePaint =
-                Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = secondaryText
-                    textSize = cardWidth * 0.043f
-                }
-            canvas.drawText(card.elapsedLabel, pad, barY + cardWidth * 0.060f, timePaint)
-            timePaint.textAlign = Paint.Align.RIGHT
-            canvas.drawText(card.durationLabel, pad + artSize, barY + cardWidth * 0.060f, timePaint)
+            if (card.showProgress || card.showWaveform) {
+                val timePaint =
+                    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = secondaryText
+                        textSize = cardWidth * 0.042f
+                    }
+                val timeY = barY + cardWidth * (if (card.showWaveform) 0.082f else 0.060f)
+                canvas.drawText(card.elapsedLabel, pad, timeY, timePaint)
+                timePaint.textAlign = Paint.Align.RIGHT
+                canvas.drawText(card.durationLabel, pad + artSize, timeY, timePaint)
+            }
 
             if (card.style != PosterrCardStyle.MINIMAL_PLAYER) {
-                val ctrlY = cardHeight - pad * 1.15f
+                val ctrlY = cardHeight - pad * 1.12f
                 val cx = cardWidth * 0.5f
-                val iconSize = cardWidth * 0.064f
+                val iconSize = cardWidth * 0.062f
                 val ctrlPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = primaryText }
                 val barW = iconSize * 0.34f
                 canvas.drawRoundRect(
@@ -680,7 +746,7 @@ object PosterrCompositor {
                             cardWidth * 0.88f,
                             cardHeight * 0.08f,
                             cardWidth * 0.17f,
-                            Color.argb(190, 255, 255, 255),
+                            Color.argb(165, 255, 255, 255),
                             Color.TRANSPARENT,
                             Shader.TileMode.CLAMP,
                         )
@@ -689,6 +755,73 @@ object PosterrCompositor {
         }
 
         canvas.restoreToCount(saveCount)
+    }
+
+    private fun drawVinylDisc(
+        canvas: Canvas,
+        cx: Float,
+        cy: Float,
+        radius: Float,
+        accentArgb: Int,
+    ) {
+        val discPaint =
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader =
+                    RadialGradient(
+                        cx,
+                        cy,
+                        radius,
+                        intArrayOf(Color.rgb(34, 38, 48), Color.rgb(12, 14, 18), Color.rgb(24, 28, 36)),
+                        floatArrayOf(0.2f, 0.72f, 1f),
+                        Shader.TileMode.CLAMP,
+                    )
+            }
+        canvas.drawCircle(cx, cy, radius, discPaint)
+
+        val groovePaint =
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = (radius * 0.018f).coerceAtLeast(1f)
+                color = Color.argb(55, 255, 255, 255)
+            }
+        listOf(0.86f, 0.70f, 0.54f).forEach { factor ->
+            canvas.drawCircle(cx, cy, radius * factor, groovePaint)
+        }
+        val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accentArgb }
+        canvas.drawCircle(cx, cy, radius * 0.30f, labelPaint)
+        val spindlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(8, 9, 12) }
+        canvas.drawCircle(cx, cy, radius * 0.08f, spindlePaint)
+    }
+
+    private fun drawStylizedWaveform(
+        canvas: Canvas,
+        left: Float,
+        centerY: Float,
+        width: Float,
+        maxHeight: Float,
+        progress: Float,
+        seed: Int,
+        activeColor: Int,
+        inactiveColor: Int,
+    ) {
+        val barCount = 26
+        val slot = width / barCount
+        val barW = (slot * 0.54f).coerceAtLeast(2f)
+        val activePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = activeColor }
+        val inactivePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = inactiveColor }
+        val splitIndex = (barCount * progress.coerceIn(0f, 1f)).toInt()
+        for (i in 0 until barCount) {
+            val hash = ((seed * 31 + i * 73) xor (i * 19)) and 0xFF
+            val amp = 0.24f + (hash / 255f) * 0.76f
+            val h = maxHeight * amp
+            val x = left + i * slot + (slot - barW) * 0.5f
+            canvas.drawRoundRect(
+                RectF(x, centerY - h * 0.5f, x + barW, centerY + h * 0.5f),
+                barW * 0.5f,
+                barW * 0.5f,
+                if (i <= splitIndex) activePaint else inactivePaint,
+            )
+        }
     }
 
     private fun drawCompactPillCard(
@@ -701,7 +834,7 @@ object PosterrCompositor {
         val radius = cardHeight * 0.32f
         val alphaInt = (card.opacity.coerceIn(0.15f, 1f) * 255).toInt()
         val resolvedAccentArgb =
-            card.customAccentArgb ?: if (card.blueAccent) Color.rgb(59, 130, 246) else Color.WHITE
+            card.customAccentArgb ?: if (card.blueAccent) Color.rgb(57, 133, 255) else Color.WHITE
 
         val bgPaint =
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -711,8 +844,8 @@ object PosterrCompositor {
                         0f,
                         cardWidth,
                         cardHeight,
-                        Color.argb((alphaInt * 0.90f).toInt(), 28, 33, 44),
-                        Color.argb((alphaInt * 0.78f).toInt(), 11, 13, 19),
+                        Color.argb((alphaInt * 0.80f).toInt(), 25, 30, 42),
+                        Color.argb((alphaInt * 0.68f).toInt(), 10, 12, 18),
                         Shader.TileMode.CLAMP,
                     )
                 if (card.shadowRadius > 0f) {
@@ -752,7 +885,7 @@ object PosterrCompositor {
             }
         val artistPaint =
             TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.rgb(191, 197, 209)
+                color = Color.rgb(191, 199, 213)
                 textSize = cardHeight * 0.17f * card.fontScale.coerceIn(0.8f, 1.25f)
             }
         canvas.drawText(
@@ -767,13 +900,26 @@ object PosterrCompositor {
             cardHeight * 0.67f,
             artistPaint,
         )
-        // Mini progress bar inside pill
-        val barY = cardHeight * 0.80f
-        val barH = cardHeight * 0.045f
-        val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(60, 255, 255, 255) }
-        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = resolvedAccentArgb }
-        canvas.drawRoundRect(RectF(textLeft, barY, textLeft + maxTextW, barY + barH), barH, barH, trackPaint)
-        canvas.drawRoundRect(RectF(textLeft, barY, textLeft + maxTextW * card.progress.coerceIn(0f, 1f), barY + barH), barH, barH, fillPaint)
+        if (card.showWaveform) {
+            drawStylizedWaveform(
+                canvas = canvas,
+                left = textLeft,
+                centerY = cardHeight * 0.82f,
+                width = maxTextW,
+                maxHeight = cardHeight * 0.15f,
+                progress = card.progress,
+                seed = card.title.hashCode(),
+                activeColor = resolvedAccentArgb,
+                inactiveColor = Color.argb(72, 255, 255, 255),
+            )
+        } else if (card.showProgress) {
+            val barY = cardHeight * 0.80f
+            val barH = cardHeight * 0.045f
+            val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(60, 255, 255, 255) }
+            val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = resolvedAccentArgb }
+            canvas.drawRoundRect(RectF(textLeft, barY, textLeft + maxTextW, barY + barH), barH, barH, trackPaint)
+            canvas.drawRoundRect(RectF(textLeft, barY, textLeft + maxTextW * card.progress.coerceIn(0f, 1f), barY + barH), barH, barH, fillPaint)
+        }
     }
 
     private fun drawTriangle(

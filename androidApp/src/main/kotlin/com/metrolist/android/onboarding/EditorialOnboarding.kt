@@ -13,6 +13,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +30,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,7 +38,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -44,7 +45,9 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -55,16 +58,24 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 import coil3.compose.SubcomposeAsyncImage
+import com.metrolist.android.extensions.findActivity
 import com.metrolist.android.ui.component.Material3SettingsGroup
 import com.metrolist.android.ui.component.Material3SettingsItem
+import com.metrolist.android.ui.theme.SystemBarAppearance
 import com.metrolist.android.ui.vansyc.VansycAmbientBackdrop
+import com.metrolist.android.ui.vansyc.VansycAmbientDivider
 import com.metrolist.android.ui.vansyc.VansycColors
 import com.metrolist.android.ui.vansyc.VansycGlassCard
 import com.metrolist.android.ui.vansyc.VansycGlassLevel
@@ -72,6 +83,7 @@ import com.metrolist.android.ui.vansyc.VansycGlassRole
 import com.metrolist.android.ui.vansyc.VansycLogoMark
 import com.metrolist.android.ui.vansyc.rememberVansycStudioConfig
 import com.metrolist.android.ui.vansyc.vansycRoleGlass
+import com.metrolist.android.ui.vansyc.vansycSurfaceGlass
 import com.metrolist.shared.api.lastfm.LastFM
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.action_login
@@ -102,10 +114,29 @@ internal fun OnboardingContent(
     previousContent: OnboardingPageContent? = null,
 ) {
     val isTv = LocalIsTv.current
+    val context = LocalContext.current
+    val view = LocalView.current
     val studio = rememberVansycStudioConfig()
     val accent = studio.accentPreset.primaryColor
     val softAccent = studio.accentPreset.softColor
     val preferredActionFocusRequester = remember { FocusRequester() }
+
+    // Enforce light (white) status & navigation bar icons over the dark Obsidian onboarding canvas
+    DisposableEffect(Unit) {
+        val previous = SystemBarAppearance.playerLightStatusBars
+        SystemBarAppearance.playerLightStatusBars = false
+        onDispose {
+            SystemBarAppearance.playerLightStatusBars = previous
+        }
+    }
+    SideEffect {
+        context.findActivity()?.window?.let { window ->
+            WindowCompat.getInsetsController(window, view).apply {
+                isAppearanceLightStatusBars = false
+                isAppearanceLightNavigationBars = false
+            }
+        }
+    }
 
     LaunchedEffect(isTv, content.page, content.isWorking) {
         if (isTv && !content.isWorking) {
@@ -128,12 +159,14 @@ internal fun OnboardingContent(
             modifier =
                 Modifier
                     .fillMaxSize()
+                    .widthIn(max = 600.dp)
+                    .align(Alignment.Center)
                     .statusBarsPadding()
                     .navigationBarsPadding()
                     .padding(horizontal = 22.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            // Top progress & back bar
+            // Top Brand / Back + Optical Progress Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -144,7 +177,7 @@ internal fun OnboardingContent(
                         onClick = { content.onBack?.invoke() },
                         modifier =
                             Modifier
-                                .size(44.dp)
+                                .size(48.dp)
                                 .testTag("onboarding_back_button")
                                 .vansycRoleGlass(
                                     role = VansycGlassRole.CRYSTAL_CONTROL,
@@ -162,7 +195,7 @@ internal fun OnboardingContent(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        VansycLogoMark(modifier = Modifier.size(26.dp), tint = softAccent)
+                        VansycLogoMark(modifier = Modifier.size(24.dp), tint = softAccent)
                         Text(
                             text = "VANSYC",
                             style = MaterialTheme.typography.labelLarge,
@@ -177,7 +210,7 @@ internal fun OnboardingContent(
                     modifier =
                         Modifier
                             .weight(1f)
-                            .height(6.dp)
+                            .height(5.dp)
                             .clip(CircleShape)
                             .background(VansycColors.PureWhite.copy(alpha = 0.12f)),
                 ) {
@@ -185,18 +218,28 @@ internal fun OnboardingContent(
                         modifier =
                             Modifier
                                 .fillMaxWidth(progressFraction)
-                                .height(6.dp)
+                                .height(5.dp)
                                 .clip(CircleShape)
                                 .background(Brush.horizontalGradient(listOf(accent, softAccent))),
                     )
                 }
 
-                Text(
-                    text = "${content.step}/${content.stepCount}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = VansycColors.SilverMist,
-                    fontWeight = FontWeight.SemiBold,
-                )
+                Box(
+                    modifier =
+                        Modifier
+                            .vansycSurfaceGlass(
+                                shape = CircleShape,
+                                level = VansycGlassLevel.CLEAR,
+                                borderWidth = 0.8.dp,
+                            ).padding(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = "${content.step}/${content.stepCount}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = VansycColors.SilverMist,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
             }
 
             // Main scrollable Liquid Glass body
@@ -218,65 +261,102 @@ internal fun OnboardingContent(
                         if (pageData.page == OnboardingPage.WELCOME) Arrangement.Center else Arrangement.Top,
                 ) {
                     if (pageData.page == OnboardingPage.WELCOME) {
-                        // Bespoke VANSYC 3.0 Floating Glass Medallion
+                        // Bespoke VANSYC 3.1 Dark Crystal Glass Logo Medallion
                         Box(
-                            modifier =
-                                Modifier
-                                    .size(124.dp)
-                                    .clip(RoundedCornerShape(34.dp))
-                                    .background(
-                                        Brush.radialGradient(
-                                            colors = listOf(accent.copy(alpha = 0.42f), VansycColors.ObsidianBlack),
-                                        ),
-                                    ).vansycRoleGlass(
-                                        role = VansycGlassRole.ELEVATED_DIALOG,
-                                        shape = RoundedCornerShape(34.dp),
-                                        active = true,
-                                    ),
+                            modifier = Modifier.size(136.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            VansycLogoMark(
-                                modifier = Modifier.size(84.dp),
-                                tint = VansycColors.PureWhite,
+                            // Subtle ambient Electric Blue aura behind crystal glass medallion
+                            Box(
+                                modifier =
+                                    Modifier
+                                        .size(132.dp)
+                                        .background(
+                                            Brush.radialGradient(
+                                                colors = listOf(accent.copy(alpha = 0.34f), Color.Transparent),
+                                            ),
+                                            shape = CircleShape,
+                                        ),
                             )
+                            Box(
+                                modifier =
+                                    Modifier
+                                        .size(112.dp)
+                                        .vansycSurfaceGlass(
+                                            shape = RoundedCornerShape(32.dp),
+                                            level = VansycGlassLevel.HIGHLIGHTED,
+                                            borderWidth = 1.25.dp,
+                                            ambientTint = accent,
+                                            lightMode = false,
+                                        ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                VansycLogoMark(
+                                    modifier = Modifier.size(68.dp),
+                                    tint = VansycColors.PureWhite,
+                                )
+                            }
                         }
-                        Spacer(Modifier.height(28.dp))
+
+                        Spacer(Modifier.height(26.dp))
                         Text(
                             text = "LEOVAN STUDIO",
                             style = MaterialTheme.typography.labelMedium,
                             color = softAccent,
                             fontWeight = FontWeight.Bold,
-                            letterSpacing = 3.sp,
+                            letterSpacing = 3.2.sp,
                         )
                         Spacer(Modifier.height(8.dp))
                         Text(
                             text = "WELCOME TO VANSYC",
                             style = MaterialTheme.typography.headlineMedium,
                             fontWeight = FontWeight.Black,
-                            letterSpacing = 1.6.sp,
+                            letterSpacing = 1.4.sp,
                             color = VansycColors.PureWhite,
                             textAlign = TextAlign.Center,
                         )
-                        Spacer(Modifier.height(12.dp))
+                        Spacer(Modifier.height(10.dp))
                         Text(
                             text = pageData.description,
                             style = MaterialTheme.typography.bodyMedium,
                             color = VansycColors.SilverMist,
                             textAlign = TextAlign.Center,
                             lineHeight = 22.sp,
-                            modifier = Modifier.padding(horizontal = 10.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp),
                         )
-                        Spacer(Modifier.height(24.dp))
-                        // Highlight capability pills (honest, real features)
+                        Spacer(Modifier.height(26.dp))
+
+                        // Dark Optical Liquid Glass Capability Panel (always crisp contrast)
                         VansycGlassCard(
                             modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(24.dp),
                             level = VansycGlassLevel.FROSTED,
                             contentPadding = 16.dp,
                         ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                OnboardingFeatureRow("Liquid Glass Interface", "Obsidian depth, floating glass dock & artwork-driven player")
-                                OnboardingFeatureRow("Posterr & Lyric Maker", "3-layer music posters & shareable 9:16 lyric story cards")
-                                OnboardingFeatureRow("Recap, Streak & Island", "Real listening analytics, evolving streak flame & compact controls")
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                OnboardingFeatureRow(
+                                    icon = MetrolistIcons.Outlined.MusicNote,
+                                    title = "Liquid Glass Interface",
+                                    subtitle = "Obsidian depth, floating glass dock & artwork-driven player",
+                                    accent = accent,
+                                    softAccent = softAccent,
+                                )
+                                VansycAmbientDivider()
+                                OnboardingFeatureRow(
+                                    icon = MetrolistIcons.Outlined.Image,
+                                    title = "Posterr & Lyric Maker",
+                                    subtitle = "3-layer depth music posters & shareable 9:16 lyric cards",
+                                    accent = accent,
+                                    softAccent = softAccent,
+                                )
+                                VansycAmbientDivider()
+                                OnboardingFeatureRow(
+                                    icon = MetrolistIcons.Outlined.SsidChart,
+                                    title = "Recap, Streak & Island",
+                                    subtitle = "Real listening analytics, evolving streak & compact controls",
+                                    accent = accent,
+                                    softAccent = softAccent,
+                                )
                             }
                         }
                     } else {
@@ -284,11 +364,12 @@ internal fun OnboardingContent(
                             modifier =
                                 Modifier
                                     .size(56.dp)
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .vansycRoleGlass(
-                                        role = VansycGlassRole.ELEVATED_DIALOG,
+                                    .vansycSurfaceGlass(
                                         shape = RoundedCornerShape(18.dp),
-                                        active = true,
+                                        level = VansycGlassLevel.HIGHLIGHTED,
+                                        borderWidth = 1.1.dp,
+                                        ambientTint = accent,
+                                        lightMode = false,
                                     ),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -311,7 +392,7 @@ internal fun OnboardingContent(
                             text = pageData.description,
                             style = MaterialTheme.typography.bodyMedium,
                             color = VansycColors.SilverMist,
-                            lineHeight = 21.sp,
+                            lineHeight = 22.sp,
                         )
 
                         pageData.error?.let { errText ->
@@ -321,8 +402,8 @@ internal fun OnboardingContent(
                                     Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(16.dp))
-                                        .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.25f))
-                                        .border(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+                                        .background(Color(0xFF3A161A).copy(alpha = 0.72f))
+                                        .border(1.dp, Color(0xFFFF6B7A).copy(alpha = 0.55f), RoundedCornerShape(16.dp))
                                         .padding(14.dp),
                             ) {
                                 Text(
@@ -330,6 +411,60 @@ internal fun OnboardingContent(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = VansycColors.PureWhite,
                                 )
+                            }
+                        }
+
+                        if (pageData.page == OnboardingPage.CRASH_REPORTS) {
+                            Spacer(Modifier.height(20.dp))
+                            VansycGlassCard(
+                                modifier = Modifier.fillMaxWidth(),
+                                level = VansycGlassLevel.FROSTED,
+                                contentPadding = 16.dp,
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    OnboardingFeatureRow(
+                                        icon = MetrolistIcons.Outlined.Security,
+                                        title = "Privacy-First Diagnostics",
+                                        subtitle = "Only technical crash traces are shared to help fix playback stability.",
+                                        accent = accent,
+                                        softAccent = softAccent,
+                                    )
+                                    VansycAmbientDivider()
+                                    OnboardingFeatureRow(
+                                        icon = MetrolistIcons.Outlined.Tune,
+                                        title = "Always Under Your Control",
+                                        subtitle = "Change this preference anytime in VANSYC Settings.",
+                                        accent = accent,
+                                        softAccent = softAccent,
+                                    )
+                                }
+                            }
+                        }
+
+                        if (pageData.page == OnboardingPage.NOTIFICATIONS) {
+                            Spacer(Modifier.height(20.dp))
+                            VansycGlassCard(
+                                modifier = Modifier.fillMaxWidth(),
+                                level = VansycGlassLevel.FROSTED,
+                                contentPadding = 16.dp,
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    OnboardingFeatureRow(
+                                        icon = MetrolistIcons.Outlined.MusicNote,
+                                        title = "Media Playback Controls",
+                                        subtitle = "Keep smooth lock-screen controls and download progress visible.",
+                                        accent = accent,
+                                        softAccent = softAccent,
+                                    )
+                                    VansycAmbientDivider()
+                                    OnboardingFeatureRow(
+                                        icon = MetrolistIcons.Outlined.NotificationsNone,
+                                        title = "Quiet & Respectful",
+                                        subtitle = "No promotional spam — only essential playback and update alerts.",
+                                        accent = accent,
+                                        softAccent = softAccent,
+                                    )
+                                }
                             }
                         }
 
@@ -344,7 +479,7 @@ internal fun OnboardingContent(
                             }
                         }
 
-                        EditorialFeature(pageData.page, accounts, onLogin, onRestore)
+                        EditorialFeature(pageData.page, accounts, accent, softAccent, onLogin, onRestore)
 
                         if (pageData.isWorking) {
                             Box(
@@ -358,7 +493,7 @@ internal fun OnboardingContent(
                 }
             }
 
-            // Bottom Liquid Glass CTA dock
+            // Bottom Liquid Glass CTA Dock
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -366,8 +501,14 @@ internal fun OnboardingContent(
                 Button(
                     enabled = !content.isWorking,
                     onClick = content.onPrimary,
-                    colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = VansycColors.PureWhite),
-                    shape = RoundedCornerShape(20.dp),
+                    colors =
+                        ButtonDefaults.buttonColors(
+                            containerColor = accent,
+                            contentColor = VansycColors.PureWhite,
+                            disabledContainerColor = accent.copy(alpha = 0.42f),
+                            disabledContentColor = VansycColors.PureWhite.copy(alpha = 0.7f),
+                        ),
+                    shape = RoundedCornerShape(18.dp),
                     modifier =
                         Modifier
                             .fillMaxWidth()
@@ -378,7 +519,7 @@ internal fun OnboardingContent(
                     Text(
                         text = content.primaryLabel,
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Bold,
                     )
                 }
 
@@ -388,7 +529,13 @@ internal fun OnboardingContent(
                     OutlinedButton(
                         enabled = !content.isWorking,
                         onClick = onSecondary,
-                        shape = RoundedCornerShape(20.dp),
+                        shape = RoundedCornerShape(18.dp),
+                        border = BorderStroke(1.dp, VansycColors.PureWhite.copy(alpha = 0.16f)),
+                        colors =
+                            ButtonDefaults.outlinedButtonColors(
+                                containerColor = VansycColors.ElevatedGraphite.copy(alpha = 0.46f),
+                                contentColor = VansycColors.SoftWhite,
+                            ),
                         modifier =
                             Modifier
                                 .fillMaxWidth()
@@ -397,8 +544,8 @@ internal fun OnboardingContent(
                     ) {
                         Text(
                             text = secondaryLabel,
-                            color = VansycColors.SilverMist,
-                            fontWeight = FontWeight.Medium,
+                            color = VansycColors.SoftWhite,
+                            fontWeight = FontWeight.SemiBold,
                         )
                     }
                 }
@@ -409,21 +556,50 @@ internal fun OnboardingContent(
 
 @Composable
 private fun OnboardingFeatureRow(
+    icon: ImageVector,
     title: String,
     subtitle: String,
+    accent: Color,
+    softAccent: Color,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = VansycColors.PureWhite,
-        )
-        Text(
-            text = subtitle,
-            style = MaterialTheme.typography.bodySmall,
-            color = VansycColors.SilverMist,
-        )
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            modifier =
+                Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(accent.copy(alpha = 0.16f))
+                    .border(0.9.dp, softAccent.copy(alpha = 0.34f), RoundedCornerShape(12.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = softAccent,
+                modifier = Modifier.size(19.dp),
+            )
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = VansycColors.PureWhite,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = VansycColors.SilverMist,
+                lineHeight = 18.sp,
+            )
+        }
     }
 }
 
@@ -431,6 +607,8 @@ private fun OnboardingFeatureRow(
 private fun EditorialFeature(
     page: OnboardingPage,
     accounts: List<OnboardingAccount>,
+    accent: Color,
+    softAccent: Color,
     onLogin: () -> Unit,
     onRestore: () -> Unit,
 ) {
@@ -442,7 +620,7 @@ private fun EditorialFeature(
         }
 
         OnboardingPage.FINISH -> {
-            FinishActions(onLogin, onRestore)
+            FinishActions(accent, softAccent, onLogin, onRestore)
         }
 
         OnboardingPage.LANGUAGE_LYRICS,
@@ -457,6 +635,8 @@ private fun EditorialFeature(
 
 @Composable
 private fun FinishActions(
+    accent: Color,
+    softAccent: Color,
     onLogin: () -> Unit,
     onRestore: () -> Unit,
 ) {
@@ -464,27 +644,57 @@ private fun FinishActions(
         modifier = Modifier.fillMaxWidth().padding(top = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        FilledTonalButton(
-            onClick = onLogin,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
-            shapes = ButtonDefaults.shapes(),
+        VansycGlassCard(
+            modifier = Modifier.fillMaxWidth(),
+            level = VansycGlassLevel.FROSTED,
+            contentPadding = 16.dp,
         ) {
-            Icon(MetrolistIcons.AutoMirrored.Filled.Login, contentDescription = null)
-            Text(stringResource(Res.string.action_login), modifier = Modifier.padding(start = 10.dp))
-        }
-        OutlinedButton(
-            onClick = onRestore,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
-            shapes = ButtonDefaults.shapes(),
-        ) {
-            Icon(MetrolistIcons.Outlined.SettingsBackupRestore, contentDescription = null)
-            Text(stringResource(Res.string.onboarding_restore_backup), modifier = Modifier.padding(start = 10.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedButton(
+                    onClick = onLogin,
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, softAccent.copy(alpha = 0.55f)),
+                    colors =
+                        ButtonDefaults.outlinedButtonColors(
+                            containerColor = accent.copy(alpha = 0.18f),
+                            contentColor = VansycColors.PureWhite,
+                        ),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("onboarding_login_button"),
+                ) {
+                    Icon(MetrolistIcons.AutoMirrored.Filled.Login, contentDescription = null, tint = softAccent)
+                    Text(
+                        text = stringResource(Res.string.action_login),
+                        color = VansycColors.PureWhite,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(start = 10.dp),
+                    )
+                }
+                OutlinedButton(
+                    onClick = onRestore,
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, VansycColors.PureWhite.copy(alpha = 0.16f)),
+                    colors =
+                        ButtonDefaults.outlinedButtonColors(
+                            containerColor = VansycColors.ElevatedGraphite.copy(alpha = 0.52f),
+                            contentColor = VansycColors.SoftWhite,
+                        ),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("onboarding_restore_button"),
+                ) {
+                    Icon(MetrolistIcons.Outlined.SettingsBackupRestore, contentDescription = null, tint = VansycColors.SilverMist)
+                    Text(
+                        text = stringResource(Res.string.onboarding_restore_backup),
+                        color = VansycColors.SoftWhite,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(start = 10.dp),
+                    )
+                }
+            }
         }
         Text(
             text = stringResource(Res.string.onboarding_settings_hint),
             style = MaterialTheme.typography.bodySmall,
-            color = VansycColors.SilverMist,
-            modifier = Modifier.padding(top = 8.dp),
+            color = VansycColors.MutedSilver,
+            modifier = Modifier.padding(top = 4.dp, start = 4.dp),
         )
     }
 }
@@ -495,26 +705,32 @@ private fun MigratedAccountsCard(
     migrated: Boolean,
 ) {
     Box(Modifier.fillMaxWidth().padding(top = 24.dp)) {
-        Material3SettingsGroup(
-            items =
-                if (accounts.isEmpty()) {
-                    listOf(
-                        Material3SettingsItem(
-                            icon = MetrolistIcons.Filled.Info,
-                            title = { Text(stringResource(Res.string.onboarding_no_saved_accounts)) },
-                        ),
-                    )
-                } else {
-                    accounts.map { account ->
-                        Material3SettingsItem(
-                            leadingContent = { OnboardingAccountAvatar(account, migrated) },
-                            title = { Text(account.displayName, maxLines = 1) },
-                            description = { Text(account.service) },
+        VansycGlassCard(
+            modifier = Modifier.fillMaxWidth(),
+            level = VansycGlassLevel.FROSTED,
+            contentPadding = 12.dp,
+        ) {
+            Material3SettingsGroup(
+                items =
+                    if (accounts.isEmpty()) {
+                        listOf(
+                            Material3SettingsItem(
+                                icon = MetrolistIcons.Filled.Info,
+                                title = { Text(stringResource(Res.string.onboarding_no_saved_accounts)) },
+                            ),
                         )
-                    }
-                },
-            horizontalPadding = 0.dp,
-        )
+                    } else {
+                        accounts.map { account ->
+                            Material3SettingsItem(
+                                leadingContent = { OnboardingAccountAvatar(account, migrated) },
+                                title = { Text(account.displayName, maxLines = 1) },
+                                description = { Text(account.service) },
+                            )
+                        }
+                    },
+                horizontalPadding = 0.dp,
+            )
+        }
     }
 }
 
@@ -543,11 +759,16 @@ private fun OnboardingAccountAvatar(
     Box(Modifier.size(54.dp)) {
         Surface(
             shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+            color = VansycColors.ElevatedGraphite,
             modifier = Modifier.size(50.dp).align(Alignment.Center),
         ) {
             if (resolvedImage.isNullOrBlank()) {
-                Icon(account.fallbackIcon, contentDescription = null, modifier = Modifier.padding(13.dp))
+                Icon(
+                    account.fallbackIcon,
+                    contentDescription = null,
+                    tint = VansycColors.SilverMist,
+                    modifier = Modifier.padding(13.dp),
+                )
             } else {
                 SubcomposeAsyncImage(
                     model = resolvedImage,
@@ -561,8 +782,8 @@ private fun OnboardingAccountAvatar(
         }
         Surface(
             shape = CircleShape,
-            color = if (migrated) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer,
-            contentColor = if (migrated) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer,
+            color = if (migrated) VansycColors.ElectricBlue else VansycColors.ElevatedGraphite,
+            contentColor = VansycColors.PureWhite,
             modifier = Modifier.size(21.dp).align(Alignment.BottomEnd),
         ) {
             Icon(

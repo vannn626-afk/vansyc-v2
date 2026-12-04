@@ -160,13 +160,17 @@ fun VansycSettingsDashboard(
                         ThemeMode.AUTO to "System",
                         ThemeMode.LIGHT to "Light Frost",
                     ).forEach { (mode, label) ->
+                        val isSelected = themeMode == mode
                         FilterChip(
-                            selected = themeMode == mode,
+                            selected = isSelected,
                             onClick = {
                                 themeMode = mode
                                 Settings.shared.themeMode = mode
                             },
                             label = { Text(label) },
+                            shape = CircleShape,
+                            colors = vansycFilterChipColors(accent = accent, softAccent = softAccent),
+                            border = vansycFilterChipBorder(selected = isSelected, softAccent = softAccent),
                         )
                     }
                 }

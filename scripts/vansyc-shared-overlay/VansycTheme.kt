@@ -29,13 +29,15 @@ import androidx.compose.ui.unit.dp
 
 object VansycPalette {
     val ObsidianBlack = Color(0xFF08090C)
-    val DeepGraphite = Color(0xFF17191F)
-    val ElevatedGraphite = Color(0xFF1F232D)
-    val LightFrost = Color(0xFFF4F7FC)
+    val DeepGraphite = Color(0xFF11141B)
+    val ElevatedGraphite = Color(0xFF191E28)
+    val LightFrost = Color(0xFFF4F6FA)
     val PureWhite = Color(0xFFFFFFFF)
-    val SilverMist = Color(0xFFBFC5D1)
-    val ElectricBlue = Color(0xFF3B82F6)
-    val SoftBlue = Color(0xFF60A5FA)
+    val SoftWhite = Color(0xFFF4F6FA)
+    val SilverMist = Color(0xFFBFC7D5)
+    val MutedSilver = Color(0xFF8993A4)
+    val ElectricBlue = Color(0xFF3985FF)
+    val SoftBlue = Color(0xFF72ACFF)
 }
 
 @Immutable
@@ -56,47 +58,81 @@ data class VansycMotionConfig(
 
 val LocalVansycMotion = compositionLocalOf { VansycMotionConfig() }
 
+/**
+ * Applies the unified VANSYC 3.1 Obsidian / Graphite / Electric Blue / Silver palette across
+ * EVERY Material 3 color token so no dynamic wallpaper brown, purple, or green leaks into
+ * FilterChips, Switches, Navigation indicators, or dialogs.
+ */
 fun ColorScheme.withVansycLiquidGlass(isDark: Boolean): ColorScheme =
     if (isDark) {
         copy(
             background = VansycPalette.ObsidianBlack,
             surface = VansycPalette.ObsidianBlack,
             surfaceDim = VansycPalette.ObsidianBlack,
+            surfaceBright = VansycPalette.ElevatedGraphite,
+            surfaceVariant = VansycPalette.ElevatedGraphite,
+            surfaceTint = VansycPalette.ElectricBlue,
             surfaceContainerLowest = VansycPalette.ObsidianBlack,
-            surfaceContainerLow = Color(0xFF0E1016),
+            surfaceContainerLow = Color(0xFF0C0F14),
             surfaceContainer = VansycPalette.DeepGraphite,
-            surfaceContainerHigh = Color(0xFF1E222C),
-            surfaceContainerHighest = Color(0xFF262B38),
+            surfaceContainerHigh = VansycPalette.ElevatedGraphite,
+            surfaceContainerHighest = Color(0xFF222836),
             onBackground = VansycPalette.PureWhite,
             onSurface = VansycPalette.PureWhite,
             onSurfaceVariant = VansycPalette.SilverMist,
+            inverseSurface = VansycPalette.SoftWhite,
+            inverseOnSurface = VansycPalette.ObsidianBlack,
             primary = VansycPalette.ElectricBlue,
             onPrimary = VansycPalette.PureWhite,
-            primaryContainer = Color(0xFF182B4D),
+            primaryContainer = Color(0xFF132645),
             onPrimaryContainer = VansycPalette.SoftBlue,
+            inversePrimary = VansycPalette.SoftBlue,
             secondary = VansycPalette.SoftBlue,
             onSecondary = VansycPalette.ObsidianBlack,
-            outline = Color(0x38FFFFFF),
-            outlineVariant = Color(0x22FFFFFF),
+            secondaryContainer = Color(0xFF182A48),
+            onSecondaryContainer = VansycPalette.SoftWhite,
+            tertiary = VansycPalette.SilverMist,
+            onTertiary = VansycPalette.ObsidianBlack,
+            tertiaryContainer = VansycPalette.ElevatedGraphite,
+            onTertiaryContainer = VansycPalette.SoftWhite,
+            outline = Color(0x38BFC7D5),
+            outlineVariant = Color(0x1FBFC7D5),
+            scrim = Color(0xCC040507),
         )
     } else {
         copy(
             background = VansycPalette.LightFrost,
             surface = VansycPalette.LightFrost,
-            surfaceContainerLow = Color(0xFFEDF2FA),
-            surfaceContainer = Color(0xFFE7EEF8),
-            surfaceContainerHigh = Color(0xFFDDE6F4),
-            surfaceContainerHighest = VansycPalette.PureWhite,
+            surfaceDim = Color(0xFFE6ECF5),
+            surfaceBright = VansycPalette.PureWhite,
+            surfaceVariant = Color(0xFFE7EDF7),
+            surfaceTint = VansycPalette.ElectricBlue,
+            surfaceContainerLowest = VansycPalette.PureWhite,
+            surfaceContainerLow = Color(0xFFEDF1F8),
+            surfaceContainer = Color(0xFFE5ECF6),
+            surfaceContainerHigh = Color(0xFFDCE5F3),
+            surfaceContainerHighest = Color(0xFFD3DFEE),
             onBackground = VansycPalette.ObsidianBlack,
             onSurface = VansycPalette.ObsidianBlack,
-            onSurfaceVariant = Color(0xFF475569),
+            onSurfaceVariant = Color(0xFF4C566A),
+            inverseSurface = VansycPalette.DeepGraphite,
+            inverseOnSurface = VansycPalette.SoftWhite,
             primary = VansycPalette.ElectricBlue,
             onPrimary = VansycPalette.PureWhite,
-            primaryContainer = Color(0xFFDBEAFE),
-            onPrimaryContainer = Color(0xFF0F2958),
-            secondary = VansycPalette.SoftBlue,
-            outline = Color(0x3008090C),
-            outlineVariant = Color(0x1808090C),
+            primaryContainer = Color(0xFFDCEBFF),
+            onPrimaryContainer = Color(0xFF0B2552),
+            inversePrimary = VansycPalette.SoftBlue,
+            secondary = Color(0xFF2B6CE0),
+            onSecondary = VansycPalette.PureWhite,
+            secondaryContainer = Color(0xFFDCEBFF),
+            onSecondaryContainer = Color(0xFF0E2A5C),
+            tertiary = Color(0xFF5A657A),
+            onTertiary = VansycPalette.PureWhite,
+            tertiaryContainer = Color(0xFFE3EAF4),
+            onTertiaryContainer = VansycPalette.ObsidianBlack,
+            outline = Color(0x3611141B),
+            outlineVariant = Color(0x1C11141B),
+            scrim = Color(0x9908090C),
         )
     }
 
@@ -107,28 +143,28 @@ fun Modifier.vansycLiquidGlass(
     composed {
         val motion = LocalVansycMotion.current
         val isLight = MaterialTheme.colorScheme.background.luminance() > 0.55f
-        val topAlpha = if (motion.lowEndFallback) 0.94f else 0.78f
-        val bottomAlpha = if (motion.lowEndFallback) 0.96f else 0.88f
+        val topAlpha = if (motion.lowEndFallback) 0.80f else 0.54f
+        val bottomAlpha = if (motion.lowEndFallback) 0.88f else 0.66f
 
         val borderBrush =
             Brush.linearGradient(
                 colors =
                     if (isLight) {
                         listOf(
-                            VansycPalette.PureWhite.copy(alpha = 0.92f),
-                            if (accentGlow) VansycPalette.ElectricBlue.copy(alpha = 0.42f) else Color(0xFFCBD5E1),
-                            VansycPalette.PureWhite.copy(alpha = 0.45f),
+                            VansycPalette.PureWhite.copy(alpha = 0.88f),
+                            if (accentGlow) VansycPalette.ElectricBlue.copy(alpha = 0.45f) else Color(0xFFB8C4D8).copy(alpha = 0.60f),
+                            VansycPalette.PureWhite.copy(alpha = 0.40f),
                         )
                     } else if (accentGlow) {
                         listOf(
                             VansycPalette.PureWhite.copy(alpha = 0.34f),
-                            VansycPalette.SoftBlue.copy(alpha = 0.56f),
+                            VansycPalette.SoftBlue.copy(alpha = 0.54f),
                             VansycPalette.ElectricBlue.copy(alpha = 0.24f),
                         )
                     } else {
                         listOf(
-                            VansycPalette.PureWhite.copy(alpha = 0.28f),
-                            VansycPalette.SilverMist.copy(alpha = 0.14f),
+                            VansycPalette.PureWhite.copy(alpha = 0.24f),
+                            VansycPalette.SilverMist.copy(alpha = 0.12f),
                             VansycPalette.PureWhite.copy(alpha = 0.05f),
                         )
                     },
@@ -149,7 +185,7 @@ fun Modifier.vansycLiquidGlass(
                                     VansycPalette.ElevatedGraphite.copy(alpha = topAlpha),
                                     VansycPalette.DeepGraphite.copy(alpha = bottomAlpha),
                                     if (accentGlow) {
-                                        VansycPalette.ElectricBlue.copy(alpha = 0.14f)
+                                        VansycPalette.ElectricBlue.copy(alpha = 0.16f)
                                     } else {
                                         VansycPalette.ObsidianBlack.copy(alpha = bottomAlpha)
                                     },
@@ -161,9 +197,9 @@ fun Modifier.vansycLiquidGlass(
                 val topSheen =
                     if (!motion.lowEndFallback) {
                         Brush.verticalGradient(
-                            colors = listOf(VansycPalette.PureWhite.copy(alpha = if (isLight) 0.45f else 0.11f), Color.Transparent),
+                            colors = listOf(VansycPalette.PureWhite.copy(alpha = if (isLight) 0.38f else 0.10f), Color.Transparent),
                             startY = 0f,
-                            endY = size.height * 0.48f,
+                            endY = size.height * 0.45f,
                         )
                     } else {
                         null

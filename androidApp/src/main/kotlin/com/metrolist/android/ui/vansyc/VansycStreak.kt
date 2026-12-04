@@ -55,6 +55,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -732,14 +733,15 @@ fun VansycStreakSheet(
         containerColor = VansycColors.ObsidianBlack,
         contentColor = VansycColors.PureWhite,
     ) {
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
+        CompositionLocalProvider(LocalVansycDarkSurface provides true) {
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
             VansycSectionHeader(
                 title = "MUSIC STREAK 3.0",
                 subtitle = "Evolving listening ritual • Tap the flame to ignite",
@@ -879,6 +881,9 @@ fun VansycStreakSheet(
                                         text = "Lv${lvl.level} ${lvl.name}" + if (unlocked) " ✓" else " (${lvl.minDays}d)",
                                     )
                                 },
+                                shape = CircleShape,
+                                colors = vansycFilterChipColors(accent = lvl.outerColor, softAccent = lvl.midColor),
+                                border = vansycFilterChipBorder(selected = selected, softAccent = lvl.midColor),
                                 modifier = Modifier.testTag("streak_level_chip_${lvl.level}"),
                             )
                         }
@@ -1035,13 +1040,17 @@ fun VansycStreakSheet(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         listOf(10, 15, 20, 30, 45, 60).forEach { mins ->
+                            val isSelected = goalMinutes == mins
                             FilterChip(
-                                selected = goalMinutes == mins,
+                                selected = isSelected,
                                 onClick = {
                                     goalMinutes = mins
                                     VansycStreakPreferences.setDailyGoalMinutes(context, mins)
                                 },
                                 label = { Text("${mins}m/day") },
+                                shape = CircleShape,
+                                colors = vansycFilterChipColors(accent = accent, softAccent = softAccent),
+                                border = vansycFilterChipBorder(selected = isSelected, softAccent = softAccent),
                             )
                         }
                     }
@@ -1102,6 +1111,7 @@ fun VansycStreakSheet(
             }
 
             Spacer(Modifier.height(14.dp))
+        }
         }
     }
 }

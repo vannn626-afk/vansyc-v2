@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.metrolist.android.extensions.findActivity
 import com.metrolist.android.locale.AppLocale
 import com.metrolist.android.locale.rememberAppLanguageChoices
+import com.metrolist.android.ui.vansyc.VansycColors
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.back
 import com.metrolist.shared.generated.resources.brand_discord
@@ -348,7 +349,7 @@ internal fun OnboardingScreen(
     val content = pageContent(safePageIndex)
     val previousContent = if (safePageIndex > 0) pageContent(safePageIndex - 1) else null
 
-    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+    Surface(modifier = Modifier.fillMaxSize(), color = VansycColors.ObsidianBlack) {
         OnboardingContent(
             content = content,
             previousContent = previousContent,

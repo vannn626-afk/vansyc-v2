@@ -15,6 +15,11 @@ import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -52,6 +57,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
@@ -93,6 +99,7 @@ import com.metrolist.android.ui.menu.PlaylistMenu
 import com.metrolist.android.ui.menu.PodcastMenu
 import com.metrolist.android.ui.menu.SongMenu
 import com.metrolist.android.ui.utils.playSong
+import com.metrolist.android.ui.vansyc.VansycLibraryCommandHeader
 import com.metrolist.android.utils.startActivitySafely
 import com.metrolist.android.viewmodels.LibraryViewModel
 import com.metrolist.android.viewmodels.loadOrderedCachedSongs
@@ -166,6 +173,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.jetbrains.compose.resources.stringResource
@@ -282,6 +290,24 @@ fun LibraryScreen(
     val hasNewUploads by UploadNotificationState.hasNewUploads.collectAsStateWithLifecycle()
     val moreOptionsLabel = stringResource(Res.string.more_options)
     val autoPlaylists = libraryAutoPlaylists(hasNewUploads)
+    val isTv = LocalIsTv.current
+    val totalTracksCount by remember(database) {
+        database.dao().songsByCreateDateAsc().map { it.size }
+    }.collectAsStateWithLifecycle(initialValue = 0)
+    val likedTracksCount by remember(database) {
+        database.dao().likedSongsByCreateDateAsc().map { it.size }
+    }.collectAsStateWithLifecycle(initialValue = 0)
+    val playlistsCount by remember(database) {
+        database.dao().playlistsByNameAsc().map { it.size }
+    }.collectAsStateWithLifecycle(initialValue = 0)
+    val offlineTracksCount by remember(database) {
+        database.dao().downloadedSongsByCreateDateAsc().map { it.size }
+    }.collectAsStateWithLifecycle(initialValue = 0)
+    val showCommandHeader by remember(isTv, isSearchOpen, searchQuery, activeLibraryGridState) {
+        derivedStateOf {
+            !isTv && !isSearchOpen && searchQuery.isBlank() && activeLibraryGridState.firstVisibleItemIndex == 0
+        }
+    }
 
     fun share(
         url: String,
@@ -482,20 +508,38 @@ fun LibraryScreen(
                 )
             }
         } else {
-            LibraryContent(
-                presentation = viewModel.presentation,
-                text = libraryContentText(),
-                items = uiState.items,
-                autoPlaylists = autoPlaylists,
-                hiddenItemKeys = hiddenItemKeys,
-                isLoading = uiState.isLoading,
-                error = uiState.error,
-                onRetry = { viewModel.refresh() },
-                isGridView = isGridView,
-                selectedFilter = selectedFilter,
-                manualOrder = manualOrder,
-                topPadding = topPadding,
-                onFilterChange = onFilterChange,
+            Column(modifier = Modifier.fillMaxSize()) {
+                AnimatedVisibility(
+                    visible = showCommandHeader,
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically(),
+                ) {
+                    VansycLibraryCommandHeader(
+                        totalTracks = totalTracksCount,
+                        likedCount = likedTracksCount,
+                        playlistCount = playlistsCount,
+                        offlineCount = offlineTracksCount,
+                        onOpenLiked = { onNavigateToAutoPlaylist?.invoke("liked") },
+                        onOpenTopPlayed = { onNavigateToAutoPlaylist?.invoke("top100") },
+                        onOpenOffline = { onNavigateToAutoPlaylist?.invoke("downloaded") },
+                        onOpenImport = onNavigateToPlaylistImport,
+                        modifier = Modifier.padding(top = topPadding),
+                    )
+                }
+                LibraryContent(
+                    presentation = viewModel.presentation,
+                    text = libraryContentText(),
+                    items = uiState.items,
+                    autoPlaylists = autoPlaylists,
+                    hiddenItemKeys = hiddenItemKeys,
+                    isLoading = uiState.isLoading,
+                    error = uiState.error,
+                    onRetry = { viewModel.refresh() },
+                    isGridView = isGridView,
+                    selectedFilter = selectedFilter,
+                    manualOrder = manualOrder,
+                    topPadding = if (showCommandHeader) 2.dp else topPadding,
+                    onFilterChange = onFilterChange,
                 onGridViewChange = {
                     Settings.shared.setLibraryGridView(gridFilter, it)
                 },
@@ -571,6 +615,7 @@ fun LibraryScreen(
                 extraBottomPadding = 0.dp,
                 scrollState = activeLibraryGridState,
             )
+            }
         }
     }
 

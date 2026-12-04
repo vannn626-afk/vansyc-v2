@@ -14,6 +14,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -41,6 +42,7 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteDefaul
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -76,6 +78,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.metrolist.android.ui.vansyc.LocalVansycDarkSurface
 import com.metrolist.android.ui.vansyc.VansycColors
 import com.metrolist.android.ui.vansyc.VansycGlassRole
 import com.metrolist.android.ui.vansyc.rememberVansycStudioConfig
@@ -349,18 +352,19 @@ private fun VansycFloatingGlassDock(
     val searchItem = items.firstOrNull { it.key == Screen.Search }
     val primaryItems = if (searchItem != null && items.size >= 3) items.filterNot { it.key == Screen.Search } else items
 
-    Box(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(Color.Transparent, VansycColors.ObsidianBlack.copy(alpha = 0.72f)),
-                    ),
-                ).windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(horizontal = 18.dp, vertical = 10.dp),
-        contentAlignment = Alignment.Center,
-    ) {
+    CompositionLocalProvider(LocalVansycDarkSurface provides true) {
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(Color.Transparent, VansycColors.ObsidianBlack.copy(alpha = 0.72f)),
+                        ),
+                    ).windowInsetsPadding(WindowInsets.navigationBars)
+                    .padding(horizontal = 18.dp, vertical = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) {
         Row(
             modifier = Modifier.widthIn(max = 460.dp).fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
@@ -404,14 +408,19 @@ private fun VansycFloatingGlassDock(
                                 }.clip(CircleShape)
                                 .then(
                                     if (selected) {
-                                        Modifier.background(
-                                            Brush.horizontalGradient(
-                                                listOf(
-                                                    accent.copy(alpha = 0.34f),
-                                                    softAccent.copy(alpha = 0.22f),
+                                        Modifier
+                                            .background(
+                                                Brush.horizontalGradient(
+                                                    listOf(
+                                                        accent.copy(alpha = 0.34f),
+                                                        softAccent.copy(alpha = 0.22f),
+                                                    ),
                                                 ),
-                                            ),
-                                        )
+                                            ).border(
+                                                width = 0.9.dp,
+                                                color = softAccent.copy(alpha = 0.55f),
+                                                shape = CircleShape,
+                                            )
                                     } else {
                                         Modifier
                                     },
@@ -481,6 +490,7 @@ private fun VansycFloatingGlassDock(
                     )
                 }
             }
+        }
         }
     }
 }

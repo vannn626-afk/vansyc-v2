@@ -5,19 +5,29 @@
 
 package com.metrolist.android.ui.vansyc
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -37,7 +47,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -55,14 +64,17 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,7 +84,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -83,15 +97,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
 import com.metrolist.android.playback.LocalPlayerConnection
+import com.metrolist.android.posterr.PosterrCompositor
 import com.metrolist.shared.api.lyrics.LyricsUtils
 import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.state.SongLikeState
 import com.metrolist.shared.ui.components.images.AsyncImage
 import com.metrolist.shared.ui.icons.MetrolistIcons
+import com.metrolist.shared.ui.theme.LocalVansycMotion
+import com.metrolist.shared.ui.theme.withVansycLiquidGlass
 import com.metrolist.shared.viewmodels.PlayerViewModel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.abs
-import kotlin.math.roundToInt
 
 private data class VansycLyricLine(
     val timeMs: Long?,
@@ -189,7 +207,26 @@ fun VansycPlayerScreen(
     var showQueueSheet by remember { mutableStateOf(false) }
     var showAudioSheet by remember { mutableStateOf(false) }
     var showLyricMaker by remember { mutableStateOf(false) }
+    var lyricMakerFocusedQuote by remember { mutableStateOf<String?>(null) }
+    var selectedLyricQuoteLine by remember { mutableStateOf<VansycLyricLine?>(null) }
     var showVisualizerSheet by remember { mutableStateOf(false) }
+    var isExportingVinyl by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    val sleepEndTimeMs by VansycSleepTimerTracker.endTimeMs.collectAsState()
+    var sleepRemainingMs by remember { mutableLongStateOf(VansycSleepTimerTracker.remainingMs()) }
+    LaunchedEffect(sleepEndTimeMs) {
+        if (sleepEndTimeMs == null) {
+            sleepRemainingMs = 0L
+            return@LaunchedEffect
+        }
+        while (true) {
+            val left = VansycSleepTimerTracker.remainingMs()
+            sleepRemainingMs = left
+            if (left <= 0L) break
+            delay(1000L)
+        }
+    }
 
     var lyricsFontSizeSp by remember { mutableFloatStateOf(22f) }
     var lyricsAirySpacing by remember { mutableStateOf(true) }
@@ -239,13 +276,16 @@ fun VansycPlayerScreen(
             ?.ifBlank { "Unknown Artist" }
             ?: "VANSYC"
 
-    Box(
-        modifier =
-            Modifier
-                .fillMaxSize()
-                .background(VansycColors.ObsidianBlack)
-                .testTag("vansyc_player_root"),
-    ) {
+    val darkScheme = MaterialTheme.colorScheme.withVansycLiquidGlass(isDark = true)
+    MaterialTheme(colorScheme = darkScheme) {
+        CompositionLocalProvider(LocalVansycDarkSurface provides true) {
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .background(VansycColors.ObsidianBlack)
+                        .testTag("vansyc_player_root"),
+            ) {
         // 1. Dynamic artwork blurred ambient backdrop
         if (!artworkUrl.isNullOrBlank()) {
             AsyncImage(
@@ -346,12 +386,39 @@ fun VansycPlayerScreen(
                         letterSpacing = 1.6.sp,
                     )
                     Text(
-                        text = activeSong?.album?.name?.takeIf { it.isNotBlank() } ?: "VANSYC 3.0 Audio",
+                        text = activeSong?.album?.name?.takeIf { it.isNotBlank() } ?: "VANSYC Audio",
                         style = MaterialTheme.typography.labelMedium,
                         color = VansycColors.SilverMist,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    if (sleepRemainingMs > 0L) {
+                        Spacer(Modifier.height(4.dp))
+                        Row(
+                            modifier =
+                                Modifier
+                                    .vansycSurfaceGlass(level = VansycGlassLevel.HIGHLIGHTED, shape = CircleShape)
+                                    .clip(CircleShape)
+                                    .clickable { showAudioSheet = true }
+                                    .padding(horizontal = 10.dp, vertical = 3.dp)
+                                    .testTag("vansyc_player_sleep_countdown_pill"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Icon(
+                                imageVector = MetrolistIcons.Default.Speed,
+                                contentDescription = "Sleep Timer",
+                                tint = softAccent,
+                                modifier = Modifier.size(12.dp),
+                            )
+                            Text(
+                                text = "Sleep ${formatPlayerTime(sleepRemainingMs)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = VansycColors.PureWhite,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
                 }
 
                 Box(
@@ -359,7 +426,7 @@ fun VansycPlayerScreen(
                         Modifier
                             .size(44.dp)
                             .vansycRoleGlass(
-                                if (showAudioSheet) VansycGlassRole.ISLAND else VansycGlassRole.CRYSTAL_CONTROL,
+                                if (showAudioSheet || sleepRemainingMs > 0L) VansycGlassRole.ISLAND else VansycGlassRole.CRYSTAL_CONTROL,
                                 CircleShape,
                             ).clip(CircleShape)
                             .clickable { showAudioSheet = true }
@@ -369,7 +436,7 @@ fun VansycPlayerScreen(
                     Icon(
                         imageVector = MetrolistIcons.Outlined.Tune,
                         contentDescription = "Audio & Sleep options",
-                        tint = VansycColors.PureWhite,
+                        tint = if (sleepRemainingMs > 0L) softAccent else VansycColors.PureWhite,
                         modifier = Modifier.size(20.dp),
                     )
                 }
@@ -391,9 +458,48 @@ fun VansycPlayerScreen(
                         artworkUrl = artworkUrl,
                         isPlaying = isPlaying,
                         isLiked = isLiked,
+                        deckMode = studio.playerDeckMode,
+                        isExportingVinyl = isExportingVinyl,
                         accent = accent,
                         softAccent = softAccent,
                         onToggleLike = { activeSong?.let { SongLikeState.toggleLike(it) } },
+                        onSwipeNext = { playerConnection?.skipToNext() },
+                        onSwipePrevious = { playerConnection?.skipToPrevious() },
+                        onToggleDeckMode = {
+                            val next =
+                                if (studio.playerDeckMode == VansycPlayerDeckMode.ARTWORK) {
+                                    VansycPlayerDeckMode.VINYL
+                                } else {
+                                    VansycPlayerDeckMode.ARTWORK
+                                }
+                            VansycStudioPreferences.update(context) { it.copy(playerDeckMode = next) }
+                        },
+                        onShareVinylCard = {
+                            if (isExportingVinyl) return@VansycPlayerArtworkDeck
+                            val song = activeSong
+                            if (song == null) {
+                                Toast.makeText(context, "Play a track to export a Vinyl Card", Toast.LENGTH_SHORT).show()
+                                return@VansycPlayerArtworkDeck
+                            }
+                            scope.launch {
+                                isExportingVinyl = true
+                                runCatching {
+                                    val bmp =
+                                        VansycVinylCardExporter.renderShareBitmap(
+                                            context = context,
+                                            title = song.title,
+                                            artist = artistDisplay,
+                                            album = song.album?.name,
+                                            artworkUrl = artworkUrl,
+                                            fallbackAccentArgb = studio.accentPreset.primaryArgb,
+                                        )
+                                    PosterrCompositor.sharePoster(context, bmp)
+                                }.onFailure {
+                                    Toast.makeText(context, "Could not render Vinyl Card", Toast.LENGTH_SHORT).show()
+                                }
+                                isExportingVinyl = false
+                            }
+                        },
                         onOpenArtist = {
                             activeSong?.artists?.firstOrNull()?.id?.let(onNavigateToArtist)
                         },
@@ -412,13 +518,17 @@ fun VansycPlayerScreen(
                         accent = accent,
                         softAccent = softAccent,
                         onSeekTo = { ms -> playerConnection?.seekTo(ms) },
+                        onLongPressLine = { line -> selectedLyricQuoteLine = line },
                         onFontSizeChange = { lyricsFontSizeSp = it.coerceIn(16f, 32f) },
                         onToggleAiry = { lyricsAirySpacing = !lyricsAirySpacing },
                         onToggleTranslations = {
                             showTranslations = !showTranslations
                             Settings.shared.lyricsShowTranslations = showTranslations
                         },
-                        onOpenLyricMaker = { showLyricMaker = true },
+                        onOpenLyricMaker = {
+                            lyricMakerFocusedQuote = null
+                            showLyricMaker = true
+                        },
                     )
                 }
             }
@@ -631,6 +741,8 @@ fun VansycPlayerScreen(
             }
         }
     }
+        }
+    }
 
     // Queue Modal Sheet
     if (showQueueSheet) {
@@ -639,10 +751,11 @@ fun VansycPlayerScreen(
             containerColor = VansycColors.ObsidianBlack,
             contentColor = VansycColors.PureWhite,
         ) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
+            CompositionLocalProvider(LocalVansycDarkSurface provides true) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
                 VansycSectionHeader(
                     title = "UP NEXT QUEUE",
                     subtitle = "${queueSongs.size} tracks in current session",
@@ -714,6 +827,7 @@ fun VansycPlayerScreen(
                     }
                 }
             }
+            }
         }
     }
 
@@ -726,65 +840,188 @@ fun VansycPlayerScreen(
             containerColor = VansycColors.ObsidianBlack,
             contentColor = VansycColors.PureWhite,
         ) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                VansycSectionHeader(
-                    title = "AUDIO & SLEEP CONTROLS",
-                    subtitle = "Precision playback tempo and fade-out sleep timer",
-                )
-                Text("Playback Speed", style = MaterialTheme.typography.labelMedium, color = VansycColors.SilverMist)
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+            CompositionLocalProvider(LocalVansycDarkSurface provides true) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    listOf(0.75f, 0.9f, 1.0f, 1.15f, 1.25f, 1.5f).forEach { speed ->
-                        FilterChip(
-                            selected = abs(selectedSpeed - speed) < 0.03f,
-                            onClick = {
-                                selectedSpeed = speed
-                                playerConnection?.setPlaybackSpeed(speed)
-                            },
-                            label = { Text("${speed}x") },
-                        )
+                    VansycSectionHeader(
+                        title = "AUDIO & SLEEP CONTROLS",
+                        subtitle = "Precision playback tempo and fade-out sleep timer",
+                    )
+                    Text("Playback Speed", style = MaterialTheme.typography.labelMedium, color = VansycColors.SilverMist)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        listOf(0.75f, 0.9f, 1.0f, 1.15f, 1.25f, 1.5f).forEach { speed ->
+                            val isSelected = abs(selectedSpeed - speed) < 0.03f
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = {
+                                    selectedSpeed = speed
+                                    playerConnection?.setPlaybackSpeed(speed)
+                                },
+                                label = { Text("${speed}x") },
+                                shape = CircleShape,
+                                colors = vansycFilterChipColors(accent = accent, softAccent = softAccent),
+                                border = vansycFilterChipBorder(selected = isSelected, softAccent = softAccent),
+                            )
+                        }
                     }
-                }
-                Text("Sleep Timer (Fade-Out)", style = MaterialTheme.typography.labelMedium, color = VansycColors.SilverMist)
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    listOf(0 to "Off", 15 to "15m", 30 to "30m", 45 to "45m", 60 to "60m").forEach { (mins, label) ->
-                        FilterChip(
-                            selected = activeSleepMins == mins,
-                            onClick = {
-                                activeSleepMins = mins
-                                if (mins == 0) {
-                                    playerConnection?.cancelSleepTimer()
-                                    Toast.makeText(context, "Sleep timer off", Toast.LENGTH_SHORT).show()
-                                } else {
-                                    playerConnection?.startSleepTimer(mins * 60_000L, fadeOut = true, finishCurrentSong = false)
-                                    Toast.makeText(context, "Sleep timer set for $label", Toast.LENGTH_SHORT).show()
-                                }
+                    Text(
+                        text =
+                            if (sleepRemainingMs > 0L) {
+                                "Sleep Timer (Fade-Out) • ${formatPlayerTime(sleepRemainingMs)} left"
+                            } else {
+                                "Sleep Timer (Fade-Out)"
                             },
-                            label = { Text(label) },
-                        )
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (sleepRemainingMs > 0L) softAccent else VansycColors.SilverMist,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        listOf(0 to "Off", 15 to "15m", 30 to "30m", 45 to "45m", 60 to "60m").forEach { (mins, label) ->
+                            val isSelected = if (mins == 0) sleepRemainingMs <= 0L else activeSleepMins == mins && sleepRemainingMs > 0L
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = {
+                                    activeSleepMins = mins
+                                    if (mins == 0) {
+                                        playerConnection?.cancelSleepTimer()
+                                        VansycSleepTimerTracker.onCancelled()
+                                        Toast.makeText(context, "Sleep timer off", Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        val duration = mins * 60_000L
+                                        playerConnection?.startSleepTimer(duration, fadeOut = true, finishCurrentSong = false)
+                                        VansycSleepTimerTracker.onStarted(duration)
+                                        Toast.makeText(context, "Sleep timer set for $label", Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                                label = { Text(label) },
+                                shape = CircleShape,
+                                colors = vansycFilterChipColors(accent = accent, softAccent = softAccent),
+                                border = vansycFilterChipBorder(selected = isSelected, softAccent = softAccent),
+                            )
+                        }
+                        if (sleepRemainingMs > 0L) {
+                            FilterChip(
+                                selected = false,
+                                onClick = {
+                                    val extended = sleepRemainingMs + 10 * 60_000L
+                                    playerConnection?.startSleepTimer(extended, fadeOut = true, finishCurrentSong = false)
+                                    VansycSleepTimerTracker.onStarted(extended)
+                                    Toast.makeText(context, "Added +10m to sleep timer", Toast.LENGTH_SHORT).show()
+                                },
+                                label = { Text("+10m") },
+                                shape = CircleShape,
+                                colors = vansycFilterChipColors(accent = accent, softAccent = softAccent),
+                                border = vansycFilterChipBorder(selected = true, softAccent = softAccent),
+                            )
+                        }
                     }
+                    Spacer(Modifier.height(16.dp))
                 }
-                Spacer(Modifier.height(16.dp))
             }
         }
     }
 
-    // Lyric Maker Dialog pre-loaded with current song + real lyrics
+    // Long-Press Lyric Line Quote Action Sheet
+    selectedLyricQuoteLine?.let { quoteLine ->
+        ModalBottomSheet(
+            onDismissRequest = { selectedLyricQuoteLine = null },
+            containerColor = VansycColors.ObsidianBlack,
+            contentColor = VansycColors.PureWhite,
+        ) {
+            CompositionLocalProvider(LocalVansycDarkSurface provides true) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    VansycSectionHeader(
+                        title = "LYRIC QUOTE",
+                        subtitle = "${activeSong?.title ?: "Track"} • $artistDisplay",
+                    )
+                    VansycGlassCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        level = VansycGlassLevel.FLOATING,
+                        contentPadding = 16.dp,
+                    ) {
+                        Text(
+                            text = "“${quoteLine.text}”",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = VansycColors.PureWhite,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        if (!quoteLine.translation.isNullOrBlank()) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = quoteLine.translation,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = softAccent,
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        VansycGlassPillButton(
+                            label = "Design Lyric Card",
+                            icon = MetrolistIcons.Outlined.Edit,
+                            highlighted = true,
+                            testTagName = "lyric_quote_design_card",
+                            onClick = {
+                                lyricMakerFocusedQuote = quoteLine.text
+                                selectedLyricQuoteLine = null
+                                showLyricMaker = true
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                        VansycGlassPillButton(
+                            label = "Copy Quote",
+                            icon = MetrolistIcons.Outlined.ContentCopy,
+                            highlighted = false,
+                            testTagName = "lyric_quote_copy",
+                            onClick = {
+                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                val formatted = "\"${quoteLine.text}\"\n— ${activeSong?.title.orEmpty()} ($artistDisplay)"
+                                cm?.setPrimaryClip(ClipData.newPlainText("VANSYC Lyric Quote", formatted))
+                                Toast.makeText(context, "Lyric quote copied", Toast.LENGTH_SHORT).show()
+                                selectedLyricQuoteLine = null
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    Spacer(Modifier.height(14.dp))
+                }
+            }
+        }
+    }
+
+    // Lyric Maker Dialog pre-loaded with current song + real lyrics (prioritizing long-pressed quote if any)
     if (showLyricMaker) {
+        val orderedLines =
+            remember(parsedLyrics, lyricMakerFocusedQuote) {
+                val all = parsedLyrics.map { it.text }
+                val focused = lyricMakerFocusedQuote
+                if (!focused.isNullOrBlank()) {
+                    listOf(focused) + all.filterNot { it == focused }
+                } else {
+                    all
+                }
+            }
         VansycLyricMakerDialog(
             initialTitle = activeSong?.title.orEmpty(),
             initialArtist = artistDisplay,
             initialArtworkUrl = artworkUrl,
-            initialLyricLines = parsedLyrics.map { it.text },
-            onDismiss = { showLyricMaker = false },
+            initialLyricLines = orderedLines,
+            onDismiss = {
+                showLyricMaker = false
+                lyricMakerFocusedQuote = null
+            },
         )
     }
 
@@ -809,9 +1046,15 @@ private fun VansycPlayerArtworkDeck(
     artworkUrl: String?,
     isPlaying: Boolean,
     isLiked: Boolean,
+    deckMode: VansycPlayerDeckMode,
+    isExportingVinyl: Boolean,
     accent: Color,
     softAccent: Color,
     onToggleLike: () -> Unit,
+    onSwipeNext: () -> Unit,
+    onSwipePrevious: () -> Unit,
+    onToggleDeckMode: () -> Unit,
+    onShareVinylCard: () -> Unit,
     onOpenArtist: () -> Unit,
     onOpenVisualizer: () -> Unit,
 ) {
@@ -821,6 +1064,20 @@ private fun VansycPlayerArtworkDeck(
         label = "vansycArtworkBreath",
     )
 
+    var rawDragX by remember { mutableFloatStateOf(0f) }
+    val animatedDragX by animateFloatAsState(
+        targetValue = rawDragX,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "vansycDeckSwipeX",
+    )
+    var showHeartBurst by remember { mutableStateOf(false) }
+    LaunchedEffect(showHeartBurst) {
+        if (showHeartBurst) {
+            delay(650L)
+            showHeartBurst = false
+        }
+    }
+
     Column(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.SpaceBetween,
@@ -828,37 +1085,166 @@ private fun VansycPlayerArtworkDeck(
     ) {
         Spacer(Modifier.height(4.dp))
 
-        // Elevated Liquid Glass Artwork Frame
+        // Gesture-enabled Artwork <-> Vinyl Stage
         Box(
             modifier =
                 Modifier
-                    .fillMaxWidth(0.88f)
-                    .aspectRatio(1f)
-                    .scale(artScale)
-                    .vansycRoleGlass(VansycGlassRole.ARTWORK_PANEL, RoundedCornerShape(30.dp))
-                    .padding(6.dp)
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(VansycColors.DeepGraphite)
-                    .testTag("vansyc_player_artwork"),
+                    .fillMaxWidth()
+                    .graphicsLayer {
+                        translationX = animatedDragX * 0.42f
+                        rotationZ = (animatedDragX / 36f).coerceIn(-6f, 6f)
+                    }.pointerInput(activeSong?.id) {
+                        detectHorizontalDragGestures(
+                            onDragEnd = {
+                                when {
+                                    rawDragX < -120f -> onSwipeNext()
+                                    rawDragX > 120f -> onSwipePrevious()
+                                }
+                                rawDragX = 0f
+                            },
+                            onDragCancel = { rawDragX = 0f },
+                            onHorizontalDrag = { _, dragAmount ->
+                                rawDragX = (rawDragX + dragAmount).coerceIn(-240f, 240f)
+                            },
+                        )
+                    }.pointerInput(activeSong?.id, isLiked) {
+                        detectTapGestures(
+                            onDoubleTap = {
+                                onToggleLike()
+                                showHeartBurst = true
+                            },
+                        )
+                    },
             contentAlignment = Alignment.Center,
         ) {
-            if (!artworkUrl.isNullOrBlank()) {
-                AsyncImage(
-                    url = artworkUrl,
-                    contentDescription = activeSong?.title ?: "Album Artwork",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                VansycLogoMark(modifier = Modifier.size(84.dp), tint = softAccent)
+            AnimatedContent(
+                targetState = deckMode,
+                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                label = "vansycDeckModeSwitch",
+                contentAlignment = Alignment.Center,
+            ) { mode ->
+                if (mode == VansycPlayerDeckMode.VINYL) {
+                    VansycVinylTurntableDeck(
+                        artworkUrl = artworkUrl,
+                        title = activeSong?.title,
+                        isPlaying = isPlaying,
+                        accent = accent,
+                        softAccent = softAccent,
+                    )
+                } else {
+                    Box(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth(0.88f)
+                                .aspectRatio(1f)
+                                .scale(artScale)
+                                .vansycRoleGlass(VansycGlassRole.ARTWORK_PANEL, RoundedCornerShape(30.dp))
+                                .padding(6.dp)
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(VansycColors.DeepGraphite)
+                                .testTag("vansyc_player_artwork"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (!artworkUrl.isNullOrBlank()) {
+                            AsyncImage(
+                                url = artworkUrl,
+                                contentDescription = activeSong?.title ?: "Album Artwork",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        } else {
+                            VansycLogoMark(modifier = Modifier.size(84.dp), tint = softAccent)
+                        }
+                    }
+                }
             }
 
-            // Subtle corner visualizer launcher pill
+            // Double-Tap Heart Burst Indicator
+            AnimatedVisibility(
+                visible = showHeartBurst,
+                enter = fadeIn() + scaleIn(initialScale = 0.55f),
+                exit = fadeOut() + scaleOut(targetScale = 1.25f),
+            ) {
+                Box(
+                    modifier =
+                        Modifier
+                            .size(82.dp)
+                            .vansycRoleGlass(VansycGlassRole.ISLAND, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = MetrolistIcons.Filled.Favorite,
+                        contentDescription = null,
+                        tint = softAccent,
+                        modifier = Modifier.size(40.dp),
+                    )
+                }
+            }
+
+            // Top-Left Artwork <-> Vinyl Toggle Pill
+            Row(
+                modifier =
+                    Modifier
+                        .align(Alignment.TopStart)
+                        .padding(start = 24.dp, top = 12.dp)
+                        .vansycRoleGlass(
+                            if (deckMode == VansycPlayerDeckMode.VINYL) VansycGlassRole.ISLAND else VansycGlassRole.CRYSTAL_CONTROL,
+                            CircleShape,
+                        ).clip(CircleShape)
+                        .clickable(onClick = onToggleDeckMode)
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                        .testTag("vansyc_player_vinyl_toggle"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                VansycVinylDiscIcon(
+                    tint = if (deckMode == VansycPlayerDeckMode.VINYL) softAccent else VansycColors.PureWhite,
+                    modifier = Modifier.size(14.dp),
+                )
+                Text(
+                    text = if (deckMode == VansycPlayerDeckMode.VINYL) "Vinyl On" else "Vinyl",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = VansycColors.PureWhite,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+
+            // Bottom-Left Share Vinyl 9:16 Card Pill (visible in Vinyl Mode)
+            if (deckMode == VansycPlayerDeckMode.VINYL) {
+                Row(
+                    modifier =
+                        Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(start = 24.dp, bottom = 12.dp)
+                            .vansycRoleGlass(VansycGlassRole.CRYSTAL_CONTROL, CircleShape)
+                            .clip(CircleShape)
+                            .clickable(enabled = !isExportingVinyl, onClick = onShareVinylCard)
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                            .testTag("vansyc_player_share_vinyl_card"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Icon(
+                        imageVector = MetrolistIcons.Outlined.Share,
+                        contentDescription = "Share Vinyl Card",
+                        tint = softAccent,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                        text = if (isExportingVinyl) "Rendering..." else "Share Vinyl",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = VansycColors.PureWhite,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+
+            // Bottom-Right Visualizer Launcher Pill
             Box(
                 modifier =
                     Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(12.dp)
+                        .padding(end = 24.dp, bottom = 12.dp)
                         .vansycRoleGlass(VansycGlassRole.CRYSTAL_CONTROL, CircleShape)
                         .clip(CircleShape)
                         .clickable(onClick = onOpenVisualizer)
@@ -934,6 +1320,7 @@ private fun VansycPlayerArtworkDeck(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun VansycCinematicLyricsView(
     activeSong: SongItem?,
@@ -947,6 +1334,7 @@ private fun VansycCinematicLyricsView(
     accent: Color,
     softAccent: Color,
     onSeekTo: (Long) -> Unit,
+    onLongPressLine: (VansycLyricLine) -> Unit,
     onFontSizeChange: (Float) -> Unit,
     onToggleAiry: () -> Unit,
     onToggleTranslations: () -> Unit,
@@ -1033,21 +1421,33 @@ private fun VansycCinematicLyricsView(
                 selected = autoScrollEnabled,
                 onClick = { autoScrollEnabled = !autoScrollEnabled },
                 label = { Text(if (autoScrollEnabled) "Auto-Scroll On" else "Manual Scroll") },
+                shape = CircleShape,
+                colors = vansycFilterChipColors(softAccent = softAccent),
+                border = vansycFilterChipBorder(selected = autoScrollEnabled, softAccent = softAccent),
             )
             FilterChip(
                 selected = airySpacing,
                 onClick = onToggleAiry,
                 label = { Text(if (airySpacing) "Airy Spacing" else "Compact") },
+                shape = CircleShape,
+                colors = vansycFilterChipColors(softAccent = softAccent),
+                border = vansycFilterChipBorder(selected = airySpacing, softAccent = softAccent),
             )
             FilterChip(
                 selected = showTranslations,
                 onClick = onToggleTranslations,
                 label = { Text("Translations") },
+                shape = CircleShape,
+                colors = vansycFilterChipColors(softAccent = softAccent),
+                border = vansycFilterChipBorder(selected = showTranslations, softAccent = softAccent),
             )
             FilterChip(
                 selected = false,
                 onClick = onOpenLyricMaker,
                 label = { Text("Design Lyric Card") },
+                shape = CircleShape,
+                colors = vansycFilterChipColors(softAccent = softAccent),
+                border = vansycFilterChipBorder(selected = false, softAccent = softAccent),
             )
         }
 
@@ -1095,6 +1495,9 @@ private fun VansycCinematicLyricsView(
                 }
             }
         } else {
+            val motion = LocalVansycMotion.current
+            val studio = rememberVansycStudioConfig()
+            val allowDepthBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !motion.reducedMotion && !studio.reducedMotionOverride
             LazyColumn(
                 state = listState,
                 modifier = Modifier.weight(1f).fillMaxWidth().testTag("vansyc_lyrics_list"),
@@ -1103,13 +1506,14 @@ private fun VansycCinematicLyricsView(
             ) {
                 itemsIndexed(lines, key = { idx, line -> "${idx}_${line.timeMs}" }) { index, line ->
                     val isActive = index == activeIndex
-                    val isPast = activeIndex >= 0 && index < activeIndex
+                    val distance = if (activeIndex >= 0) abs(index - activeIndex) else 0
                     val targetAlpha =
                         when {
                             activeIndex < 0 -> 0.92f
                             isActive -> 1f
-                            isPast -> 0.42f
-                            else -> 0.56f
+                            distance == 1 -> 0.62f
+                            distance == 2 -> 0.44f
+                            else -> 0.30f
                         }
                     val scale by animateFloatAsState(
                         targetValue = if (isActive) 1.03f else 0.97f,
@@ -1126,14 +1530,21 @@ private fun VansycCinematicLyricsView(
                                 .then(
                                     if (isActive) {
                                         Modifier
-                                            .background(accent.copy(alpha = 0.14f))
-                                            .border(0.9.dp, softAccent.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
+                                            .background(accent.copy(alpha = 0.16f))
+                                            .border(0.95.dp, softAccent.copy(alpha = 0.42f), RoundedCornerShape(16.dp))
                                     } else {
                                         Modifier
                                     },
-                                ).clickable(enabled = line.timeMs != null) {
-                                    line.timeMs?.let(onSeekTo)
-                                }.padding(horizontal = 12.dp, vertical = if (isActive) 10.dp else 4.dp),
+                                ).then(
+                                    if (allowDepthBlur && activeIndex >= 0 && distance >= 3) {
+                                        Modifier.blur(radius = 1.4.dp, edgeTreatment = BlurredEdgeTreatment.Unbounded)
+                                    } else {
+                                        Modifier
+                                    },
+                                ).combinedClickable(
+                                    onClick = { line.timeMs?.let(onSeekTo) },
+                                    onLongClick = { onLongPressLine(line) },
+                                ).padding(horizontal = 12.dp, vertical = if (isActive) 10.dp else 4.dp),
                     ) {
                         Text(
                             text = line.text,
@@ -1148,7 +1559,7 @@ private fun VansycCinematicLyricsView(
                                 text = line.translation,
                                 fontSize = (fontSizeSp * 0.68f).sp,
                                 lineHeight = (fontSizeSp * 0.95f).sp,
-                                color = softAccent.copy(alpha = if (isActive) 0.95f else 0.62f),
+                                color = softAccent.copy(alpha = if (isActive) 0.95f else 0.56f),
                             )
                         }
                     }

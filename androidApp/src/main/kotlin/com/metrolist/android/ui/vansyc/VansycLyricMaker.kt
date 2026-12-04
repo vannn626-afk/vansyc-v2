@@ -61,6 +61,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -610,6 +611,9 @@ fun VansycLyricMakerDialog(
                                                 }
                                         },
                                         label = { Text(line.take(32), maxLines = 1) },
+                                        shape = CircleShape,
+                                        colors = vansycFilterChipColors(accent = activeAccentColor, softAccent = activeAccentColor),
+                                        border = vansycFilterChipBorder(selected = included, softAccent = activeAccentColor),
                                     )
                                 }
                             }
@@ -619,9 +623,11 @@ fun VansycLyricMakerDialog(
                         OutlinedTextField(
                             value = lyricText,
                             onValueChange = { lyricText = it },
-                            label = { Text("Lyric Lines (Editable)") },
+                            label = { Text("Lyric Lines (Editable)", color = VansycColors.SilverMist) },
                             minLines = 3,
                             maxLines = 6,
+                            shape = RoundedCornerShape(16.dp),
+                            colors = vansycTextFieldColors(accent = activeAccentColor),
                             modifier = Modifier.fillMaxWidth().testTag("lyric_maker_text_input"),
                         )
                     }
@@ -632,7 +638,15 @@ fun VansycLyricMakerDialog(
                         Spacer(Modifier.height(6.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             LyricCardFormat.entries.forEach { fmt ->
-                                FilterChip(selected = format == fmt, onClick = { format = fmt }, label = { Text(fmt.label) })
+                                val selected = format == fmt
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = { format = fmt },
+                                    label = { Text(fmt.label) },
+                                    shape = CircleShape,
+                                    colors = vansycFilterChipColors(accent = activeAccentColor, softAccent = activeAccentColor),
+                                    border = vansycFilterChipBorder(selected = selected, softAccent = activeAccentColor),
+                                )
                             }
                         }
 
@@ -644,7 +658,15 @@ fun VansycLyricMakerDialog(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             LyricGlassTheme.entries.forEach { t ->
-                                FilterChip(selected = glassTheme == t, onClick = { glassTheme = t }, label = { Text(t.label) })
+                                val selected = glassTheme == t
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = { glassTheme = t },
+                                    label = { Text(t.label) },
+                                    shape = CircleShape,
+                                    colors = vansycFilterChipColors(accent = activeAccentColor, softAccent = activeAccentColor),
+                                    border = vansycFilterChipBorder(selected = selected, softAccent = activeAccentColor),
+                                )
                             }
                         }
 
@@ -656,7 +678,15 @@ fun VansycLyricMakerDialog(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             LyricTypographyPreset.entries.forEach { preset ->
-                                FilterChip(selected = typography == preset, onClick = { typography = preset }, label = { Text(preset.label) })
+                                val selected = typography == preset
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = { typography = preset },
+                                    label = { Text(preset.label) },
+                                    shape = CircleShape,
+                                    colors = vansycFilterChipColors(accent = activeAccentColor, softAccent = activeAccentColor),
+                                    border = vansycFilterChipBorder(selected = selected, softAccent = activeAccentColor),
+                                )
                             }
                         }
 
@@ -665,7 +695,15 @@ fun VansycLyricMakerDialog(
                         Spacer(Modifier.height(6.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             LyricTextPosition.entries.forEach { pos ->
-                                FilterChip(selected = position == pos, onClick = { position = pos }, label = { Text(pos.label) })
+                                val selected = position == pos
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = { position = pos },
+                                    label = { Text(pos.label) },
+                                    shape = CircleShape,
+                                    colors = vansycFilterChipColors(accent = activeAccentColor, softAccent = activeAccentColor),
+                                    border = vansycFilterChipBorder(selected = selected, softAccent = activeAccentColor),
+                                )
                             }
                         }
 
@@ -829,18 +867,21 @@ private fun LyricMakerSongPickerSheet(
         containerColor = VansycColors.ObsidianBlack,
         contentColor = VansycColors.PureWhite,
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Text("Choose Song from Library", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = VansycColors.PureWhite)
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                placeholder = { Text("Search title or artist...") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
+        CompositionLocalProvider(LocalVansycDarkSurface provides true) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text("Choose Song from Library", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = VansycColors.PureWhite)
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text("Search title or artist...", color = VansycColors.MutedSilver) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    colors = vansycTextFieldColors(),
+                    modifier = Modifier.fillMaxWidth(),
+                )
             if (filtered.isEmpty()) {
                 Text(
                     text = "No matching tracks in your library yet. Play or save songs first.",
@@ -885,6 +926,7 @@ private fun LyricMakerSongPickerSheet(
                 }
             }
             Spacer(Modifier.height(16.dp))
+        }
         }
     }
 }

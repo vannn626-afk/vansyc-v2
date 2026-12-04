@@ -37,6 +37,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -107,14 +108,15 @@ fun VansycStudioSheet(
         containerColor = VansycColors.ObsidianBlack,
         contentColor = VansycColors.PureWhite,
     ) {
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
+        CompositionLocalProvider(LocalVansycDarkSurface provides true) {
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
             // Studio 2.0 Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -285,6 +287,9 @@ fun VansycStudioSheet(
                                 playerConnection?.setPlaybackSpeed(speed)
                             },
                             label = { Text("${speed}x") },
+                            shape = CircleShape,
+                            colors = vansycFilterChipColors(accent = accent, softAccent = softAccent),
+                            border = vansycFilterChipBorder(selected = selected, softAccent = softAccent),
                             modifier = Modifier.testTag("studio_speed_${(speed * 100).roundToInt()}"),
                         )
                     }
@@ -297,19 +302,26 @@ fun VansycStudioSheet(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     listOf(0 to "Off", 15 to "15m", 30 to "30m", 45 to "45m", 60 to "60m").forEach { (mins, label) ->
+                        val selected = activeSleepMinutes == mins
                         FilterChip(
-                            selected = activeSleepMinutes == mins,
+                            selected = selected,
                             onClick = {
                                 activeSleepMinutes = mins
                                 if (mins == 0) {
                                     playerConnection?.cancelSleepTimer()
+                                    VansycSleepTimerTracker.onCancelled()
                                     Toast.makeText(context, "Sleep timer cancelled", Toast.LENGTH_SHORT).show()
                                 } else {
-                                    playerConnection?.startSleepTimer(mins * 60_000L, fadeOut = true, finishCurrentSong = false)
+                                    val duration = mins * 60_000L
+                                    playerConnection?.startSleepTimer(duration, fadeOut = true, finishCurrentSong = false)
+                                    VansycSleepTimerTracker.onStarted(duration)
                                     Toast.makeText(context, "Sleep timer set for $label with fade-out", Toast.LENGTH_SHORT).show()
                                 }
                             },
                             label = { Text(label) },
+                            shape = CircleShape,
+                            colors = vansycFilterChipColors(accent = accent, softAccent = softAccent),
+                            border = vansycFilterChipBorder(selected = selected, softAccent = softAccent),
                             modifier = Modifier.testTag("studio_sleep_$mins"),
                         )
                     }
@@ -330,13 +342,17 @@ fun VansycStudioSheet(
                         ThemeMode.AUTO to "System",
                         ThemeMode.LIGHT to "Light Frost",
                     ).forEach { (mode, label) ->
+                        val selected = themeMode == mode
                         FilterChip(
-                            selected = themeMode == mode,
+                            selected = selected,
                             onClick = {
                                 themeMode = mode
                                 Settings.shared.themeMode = mode
                             },
                             label = { Text(label) },
+                            shape = CircleShape,
+                            colors = vansycFilterChipColors(accent = accent, softAccent = softAccent),
+                            border = vansycFilterChipBorder(selected = selected, softAccent = softAccent),
                             modifier = Modifier.testTag("studio_theme_${mode.name.lowercase()}"),
                         )
                     }
@@ -438,12 +454,16 @@ fun VansycStudioSheet(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     VansycVisualizerStyle.entries.forEach { style ->
+                        val selected = studio.visualizerStyle == style
                         FilterChip(
-                            selected = studio.visualizerStyle == style,
+                            selected = selected,
                             onClick = {
                                 VansycStudioPreferences.update(context) { it.copy(visualizerStyle = style) }
                             },
                             label = { Text(style.displayName) },
+                            shape = CircleShape,
+                            colors = vansycFilterChipColors(accent = accent, softAccent = softAccent),
+                            border = vansycFilterChipBorder(selected = selected, softAccent = softAccent),
                             modifier = Modifier.testTag("studio_visualizer_${style.name.lowercase()}"),
                         )
                     }
@@ -460,13 +480,17 @@ fun VansycStudioSheet(
                         MiniPlayerType.EXPRESSIVE to "Expressive",
                         MiniPlayerType.VINTAGE to "Classic",
                     ).forEach { (type, label) ->
+                        val selected = miniPlayerType == type
                         FilterChip(
-                            selected = miniPlayerType == type,
+                            selected = selected,
                             onClick = {
                                 miniPlayerType = type
                                 Settings.shared.miniPlayerType = type
                             },
                             label = { Text(label) },
+                            shape = CircleShape,
+                            colors = vansycFilterChipColors(accent = accent, softAccent = softAccent),
+                            border = vansycFilterChipBorder(selected = selected, softAccent = softAccent),
                             modifier = Modifier.testTag("studio_miniplayer_${type.name.lowercase()}"),
                         )
                     }
@@ -547,6 +571,15 @@ fun VansycStudioSheet(
                     },
                 )
                 StudioToggleRow(
+                    title = "Continue Listening Strip",
+                    subtitle = "Horizontal resume rail of your recently played tracks",
+                    checked = studio.showContinueListening,
+                    testTagName = "studio_toggle_continue_listening",
+                    onCheckedChange = { checked ->
+                        VansycStudioPreferences.update(context) { it.copy(showContinueListening = checked) }
+                    },
+                )
+                StudioToggleRow(
                     title = "Vansyc Dark Glass Widgets",
                     subtitle = "Apply Obsidian & Electric Blue styling to home widgets",
                     checked = studio.widgetDarkGlass,
@@ -594,6 +627,7 @@ fun VansycStudioSheet(
             }
 
             Spacer(Modifier.height(16.dp))
+        }
         }
     }
 
@@ -649,41 +683,46 @@ fun VansycVisualizerSheet(
         containerColor = VansycColors.ObsidianBlack,
         contentColor = VansycColors.PureWhite,
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            VansycSectionHeader(
-                title = "VANSYC VISUALIZER",
-                subtitle = if (songTitle.isNotBlank()) "$songTitle — $songArtist" else "Play any track to drive real-time spectrum",
-            )
-
-            VansycGlassCard(
-                modifier = Modifier.fillMaxWidth(),
-                level = if (isPlaying) VansycGlassLevel.HIGHLIGHTED else VansycGlassLevel.FLOATING,
-                contentPadding = 18.dp,
+        CompositionLocalProvider(LocalVansycDarkSurface provides true) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                VansycAudioVisualizer(
-                    isPlaying = isPlaying,
-                    style = studio.visualizerStyle,
-                    barCount = 28,
-                    modifier = Modifier.fillMaxWidth().height(150.dp),
+                VansycSectionHeader(
+                    title = "VANSYC VISUALIZER",
+                    subtitle = if (songTitle.isNotBlank()) "$songTitle — $songArtist" else "Play any track to drive real-time spectrum",
                 )
-            }
 
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                VansycVisualizerStyle.entries.forEach { style ->
-                    FilterChip(
-                        selected = studio.visualizerStyle == style,
-                        onClick = { VansycStudioPreferences.update(context) { it.copy(visualizerStyle = style) } },
-                        label = { Text(style.displayName) },
-                        modifier = Modifier.testTag("visualizer_sheet_style_${style.name.lowercase()}"),
+                VansycGlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    level = if (isPlaying) VansycGlassLevel.HIGHLIGHTED else VansycGlassLevel.FLOATING,
+                    contentPadding = 18.dp,
+                ) {
+                    VansycAudioVisualizer(
+                        isPlaying = isPlaying,
+                        style = studio.visualizerStyle,
+                        barCount = 28,
+                        modifier = Modifier.fillMaxWidth().height(150.dp),
                     )
                 }
-            }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    VansycVisualizerStyle.entries.forEach { style ->
+                        val selected = studio.visualizerStyle == style
+                        FilterChip(
+                            selected = selected,
+                            onClick = { VansycStudioPreferences.update(context) { it.copy(visualizerStyle = style) } },
+                            label = { Text(style.displayName) },
+                            shape = CircleShape,
+                            colors = vansycFilterChipColors(softAccent = softAccent),
+                            border = vansycFilterChipBorder(selected = selected, softAccent = softAccent),
+                            modifier = Modifier.testTag("visualizer_sheet_style_${style.name.lowercase()}"),
+                        )
+                    }
+                }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -717,6 +756,7 @@ fun VansycVisualizerSheet(
                 color = softAccent.copy(alpha = 0.78f),
             )
             Spacer(Modifier.height(14.dp))
+        }
         }
     }
 }

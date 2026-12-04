@@ -16,20 +16,13 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -37,10 +30,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -57,10 +48,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
@@ -71,11 +60,8 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.metrolist.android.LocalMiniPlayerBottomInset
 import com.metrolist.android.LocalStartupPresentation
@@ -85,25 +71,21 @@ import com.metrolist.android.ui.component.AdaptiveModalBottomSheet
 import com.metrolist.android.ui.component.tabContentTopPadding
 import com.metrolist.android.ui.components.ErrorBox
 import com.metrolist.android.ui.components.handleItemClick
+import com.metrolist.android.data.HistoryEntry
 import com.metrolist.android.data.PlayHistoryRepository
 import com.metrolist.android.ui.utils.playSong
 import com.metrolist.android.ui.vansyc.VansycAppIconStudioSheet
-import com.metrolist.android.ui.vansyc.VansycAudioVisualizer
 import com.metrolist.android.ui.vansyc.VansycColors
-import com.metrolist.android.ui.vansyc.VansycGlassCard
-import com.metrolist.android.ui.vansyc.VansycGlassLevel
-import com.metrolist.android.ui.vansyc.VansycGlassPillButton
-import com.metrolist.android.ui.vansyc.VansycLogoMark
 import com.metrolist.android.ui.vansyc.VansycLyricMakerDialog
 import com.metrolist.android.ui.vansyc.VansycMusicJournalSheet
 import com.metrolist.android.ui.vansyc.VansycStreakEngine
-import com.metrolist.android.ui.vansyc.VansycStreakFlame
 import com.metrolist.android.ui.vansyc.VansycStreakSheet
 import com.metrolist.android.ui.vansyc.VansycStudioSheet
+import com.metrolist.android.ui.vansyc.VansycUltraCleanHomeHero
 import com.metrolist.android.ui.vansyc.VansycVisualizerSheet
 import com.metrolist.android.ui.vansyc.VansycWeeklyRecapDialog
 import com.metrolist.android.ui.vansyc.rememberVansycStudioConfig
-import com.metrolist.android.ui.vansyc.vansycSurfaceGlass
+import com.metrolist.android.ui.vansyc.toPlayableSongItem
 import com.metrolist.android.viewmodels.HomeViewModel
 import com.metrolist.shared.auth.AuthManager
 import com.metrolist.shared.db.MusicDatabase
@@ -114,26 +96,21 @@ import com.metrolist.shared.generated.resources.home_offline_empty
 import com.metrolist.shared.generated.resources.no_playable_items
 import com.metrolist.shared.generated.resources.pin_to_speed_dial
 import com.metrolist.shared.generated.resources.player_not_ready
-import com.metrolist.shared.generated.resources.posterr_create
-import com.metrolist.shared.generated.resources.recognize_music
 import com.metrolist.shared.generated.resources.refresh
 import com.metrolist.shared.generated.resources.refreshing
 import com.metrolist.shared.generated.resources.shuffle
 import com.metrolist.shared.generated.resources.try_again
 import com.metrolist.shared.generated.resources.unpin_from_speed_dial
-import com.metrolist.shared.generated.resources.vansyc_capsule_title
 import com.metrolist.shared.model.BrowseItem
 import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.model.YTItem
 import com.metrolist.shared.model.isAvailableOffline
 import com.metrolist.shared.settings.LibraryFilterType
-import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.ui.LocalIsTv
 import com.metrolist.shared.ui.components.ChipShelf
 import com.metrolist.shared.ui.components.HomeLoadingPlaceholder
 import com.metrolist.shared.ui.components.PopupVisibility
 import com.metrolist.shared.ui.components.RefreshIndicator
-import com.metrolist.shared.ui.components.images.AsyncImage
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.ui.navigation.LocalRootContentActive
 import com.metrolist.shared.ui.screens.HomeContent
@@ -150,7 +127,6 @@ import kotlinx.coroutines.flow.map
 import org.jetbrains.compose.resources.stringResource
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
-import java.util.Calendar
 
 @OptIn(
     ExperimentalMaterial3Api::class,
@@ -224,9 +200,17 @@ fun HomeScreen(
     var showJournalSheet by remember { mutableStateOf(false) }
     var showLyricMakerDialog by remember { mutableStateOf(false) }
     var currentStreakDays by remember { mutableStateOf(0) }
+    var recentHistory by remember { mutableStateOf<List<HistoryEntry>>(emptyList()) }
     val historyRepository = remember(database) { PlayHistoryRepository(database, database.dao()) }
     LaunchedEffect(historyRepository, currentSong.value?.id) {
         currentStreakDays = runCatching { VansycStreakEngine.compute(context, historyRepository).currentStreakDays }.getOrDefault(0)
+        recentHistory =
+            runCatching {
+                historyRepository
+                    .getRecentHistory(28)
+                    .distinctBy { it.songId }
+                    .take(8)
+            }.getOrDefault(emptyList())
     }
     val studioConfig = rememberVansycStudioConfig()
     val authManager = remember { AuthManager() }
@@ -387,16 +371,21 @@ fun HomeScreen(
                     }
 
                     else -> {
-                        if (!isTv && (studioConfig.showHomeGreeting || studioConfig.showHomeQuickDock)) {
+                        if (!isTv && (studioConfig.showHomeGreeting || studioConfig.showHomeQuickDock || studioConfig.showContinueListening)) {
                             item(key = "vansyc_home_hero") {
-                                VansycHomeHeroSection(
+                                VansycUltraCleanHomeHero(
                                     showGreeting = studioConfig.showHomeGreeting,
                                     showQuickDock = studioConfig.showHomeQuickDock,
+                                    showContinueListening = studioConfig.showContinueListening,
                                     currentSong = currentSong.value,
                                     isPlaying = isPlaying.value,
                                     streakDays = currentStreakDays,
+                                    recentHistory = recentHistory,
                                     onTogglePlayPause = { playerConnection?.togglePlayPause() },
                                     onSkipNext = { playerConnection?.skipToNext() },
+                                    onPlayHistoryEntry = { entry ->
+                                        playSong(entry.toPlayableSongItem(), playerConnection, scope)
+                                    },
                                     onOpenStudio = { showVansycStudioSheet = true },
                                     onOpenRecap = { showWeeklyRecapDialog = true },
                                     onOpenStreak = { showStreakSheet = true },
@@ -473,62 +462,10 @@ fun HomeScreen(
                             bottom = floatingActionsBottomInset.value,
                         ),
             ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    SmallFloatingActionButton(
-                        onClick = { showVansycStudioSheet = true },
-                        shape = RoundedCornerShape(12.dp),
-                        containerColor = VansycColors.DeepGraphite,
-                        contentColor = studioConfig.accentPreset.softColor,
-                        modifier = Modifier.testTag("home_fab_vansyc_studio"),
-                    ) {
-                        Icon(
-                            imageVector = MetrolistIcons.Outlined.Tune,
-                            contentDescription = "Vansyc Studio",
-                        )
-                    }
-                    SmallFloatingActionButton(
-                        onClick = { showIslandSetupSheet = true },
-                        shape = RoundedCornerShape(12.dp),
-                        containerColor = VansycColors.DeepGraphite,
-                        contentColor = VansycColors.PureWhite,
-                        modifier = Modifier.testTag("home_fab_vansyc_island"),
-                    ) {
-                        Icon(
-                            imageVector = MetrolistIcons.Outlined.Equalizer,
-                            contentDescription = stringResource(Res.string.vansyc_capsule_title),
-                        )
-                    }
-                    SmallFloatingActionButton(
-                        onClick = onNavigateToPosterr,
-                        shape = RoundedCornerShape(12.dp),
-                        containerColor = VansycColors.DeepGraphite,
-                        contentColor = studioConfig.accentPreset.softColor,
-                        modifier = Modifier.testTag("home_fab_posterr"),
-                    ) {
-                        Icon(
-                            imageVector = MetrolistIcons.Outlined.Image,
-                            contentDescription = stringResource(Res.string.posterr_create),
-                        )
-                    }
-                    SmallFloatingActionButton(
-                        onClick = onNavigateToRecognition,
-                        shape = RoundedCornerShape(12.dp),
-                        containerColor = VansycColors.DeepGraphite,
-                        contentColor = VansycColors.PureWhite,
-                        modifier = Modifier.testTag("home_fab_recognize"),
-                    ) {
-                        Icon(
-                            imageVector = MetrolistIcons.Outlined.AudioCapture,
-                            contentDescription = stringResource(Res.string.recognize_music),
-                        )
-                    }
+                Box(modifier = Modifier.padding(16.dp)) {
                     FloatingActionButton(
                         onClick = ::shuffleHomeContent,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(18.dp),
                         containerColor = studioConfig.accentPreset.primaryColor,
                         contentColor = VansycColors.PureWhite,
                         modifier = Modifier.testTag("home_fab_shuffle"),
@@ -652,239 +589,3 @@ private fun HomeSpeedDialSurpriseMenu(
     }
 }
 
-@Composable
-private fun VansycHomeHeroSection(
-    showGreeting: Boolean,
-    showQuickDock: Boolean,
-    currentSong: SongItem?,
-    isPlaying: Boolean,
-    streakDays: Int,
-    onTogglePlayPause: () -> Unit,
-    onSkipNext: () -> Unit,
-    onOpenStudio: () -> Unit,
-    onOpenRecap: () -> Unit,
-    onOpenStreak: () -> Unit,
-    onOpenAppIcons: () -> Unit,
-    onOpenJournal: () -> Unit,
-    onOpenLyricMaker: () -> Unit,
-    onOpenPosterr: () -> Unit,
-    onOpenIsland: () -> Unit,
-    onOpenVisualizer: () -> Unit,
-    onOpenRecognition: () -> Unit,
-) {
-    val studio = rememberVansycStudioConfig()
-    val softAccent = studio.accentPreset.softColor
-    val greeting =
-        remember {
-            when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
-                in 5..11 -> "Good Morning"
-                in 12..16 -> "Good Afternoon"
-                in 17..21 -> "Good Evening"
-                else -> "Late Night Session"
-            }
-        }
-    val accountName = Settings.shared.accountName.trim()
-
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        if (showGreeting) {
-            VansycGlassCard(
-                modifier = Modifier.fillMaxWidth(),
-                level = if (isPlaying) VansycGlassLevel.HIGHLIGHTED else VansycGlassLevel.FLOATING,
-                contentPadding = 16.dp,
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        VansycLogoMark(modifier = Modifier.size(30.dp), tint = softAccent)
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "VANSYC 3.0 • LEOVAN STUDIO",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = softAccent,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 1.4.sp,
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = if (accountName.isNotBlank()) "$greeting, $accountName" else greeting,
-                                style = MaterialTheme.typography.titleLarge,
-                                color = VansycColors.PureWhite,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-
-                    // Live Streak Pill Badge
-                    Row(
-                        modifier =
-                            Modifier
-                                .testTag("home_hero_streak_pill")
-                                .vansycSurfaceGlass(shape = RoundedCornerShape(50), level = VansycGlassLevel.CLEAR)
-                                .clickable(onClick = onOpenStreak)
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        VansycStreakFlame(streakDays = streakDays, modifier = Modifier.size(18.dp))
-                        Text(
-                            text = "${streakDays}d",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = VansycColors.PureWhite,
-                        )
-                    }
-
-                    IconButton(
-                        onClick = onOpenStudio,
-                        modifier = Modifier.testTag("home_hero_studio_button"),
-                    ) {
-                        Icon(
-                            imageVector = MetrolistIcons.Outlined.Tune,
-                            contentDescription = "Open Vansyc Studio",
-                            tint = softAccent,
-                        )
-                    }
-                }
-
-                if (currentSong != null) {
-                    Spacer(Modifier.height(12.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        AsyncImage(
-                            url = currentSong.thumbnail,
-                            contentDescription = currentSong.title,
-                            modifier = Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)),
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = currentSong.title,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = VansycColors.PureWhite,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = currentSong.artists.joinToString(", ") { it.name }.ifBlank { "Continue Listening" },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = VansycColors.SilverMist,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        VansycAudioVisualizer(
-                            isPlaying = isPlaying,
-                            style = studio.visualizerStyle,
-                            barCount = 10,
-                            modifier = Modifier.size(width = 40.dp, height = 22.dp),
-                        )
-                        IconButton(
-                            onClick = onTogglePlayPause,
-                            modifier = Modifier.testTag("home_resume_play_pause"),
-                        ) {
-                            Icon(
-                                imageVector = if (isPlaying) MetrolistIcons.Rounded.Pause else MetrolistIcons.Rounded.PlayArrow,
-                                contentDescription = if (isPlaying) "Pause" else "Play",
-                                tint = softAccent,
-                            )
-                        }
-                        IconButton(
-                            onClick = onSkipNext,
-                            modifier = Modifier.testTag("home_resume_next"),
-                        ) {
-                            Icon(
-                                imageVector = MetrolistIcons.Rounded.SkipNext,
-                                contentDescription = "Next Track",
-                                tint = VansycColors.PureWhite,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        if (showQuickDock) {
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                VansycGlassPillButton(
-                    label = "Studio 3.0",
-                    icon = MetrolistIcons.Outlined.Tune,
-                    highlighted = true,
-                    testTagName = "home_dock_studio",
-                    onClick = onOpenStudio,
-                )
-                VansycGlassPillButton(
-                    label = "Lyric Maker",
-                    icon = MetrolistIcons.Outlined.Edit,
-                    testTagName = "home_dock_lyric_maker",
-                    onClick = onOpenLyricMaker,
-                )
-                VansycGlassPillButton(
-                    label = "Weekly Recap",
-                    icon = MetrolistIcons.Outlined.SsidChart,
-                    testTagName = "home_dock_recap",
-                    onClick = onOpenRecap,
-                )
-                VansycGlassPillButton(
-                    label = "Streak",
-                    icon = MetrolistIcons.Filled.NewReleases,
-                    testTagName = "home_dock_streak",
-                    onClick = onOpenStreak,
-                )
-                VansycGlassPillButton(
-                    label = "Posterr 2.0",
-                    icon = MetrolistIcons.Outlined.Image,
-                    testTagName = "home_dock_posterr",
-                    onClick = onOpenPosterr,
-                )
-                VansycGlassPillButton(
-                    label = "Island 2.0",
-                    icon = MetrolistIcons.Outlined.Equalizer,
-                    testTagName = "home_dock_island",
-                    onClick = onOpenIsland,
-                )
-                VansycGlassPillButton(
-                    label = "App Icons",
-                    icon = MetrolistIcons.Outlined.LibraryMusic,
-                    testTagName = "home_dock_icons",
-                    onClick = onOpenAppIcons,
-                )
-                VansycGlassPillButton(
-                    label = "Journal",
-                    icon = MetrolistIcons.Outlined.Edit,
-                    testTagName = "home_dock_journal",
-                    onClick = onOpenJournal,
-                )
-                VansycGlassPillButton(
-                    label = "Visualizer",
-                    icon = MetrolistIcons.Filled.SsidChart,
-                    testTagName = "home_dock_visualizer",
-                    onClick = onOpenVisualizer,
-                )
-                VansycGlassPillButton(
-                    label = "Recognize",
-                    icon = MetrolistIcons.Outlined.AudioCapture,
-                    testTagName = "home_dock_recognize",
-                    onClick = onOpenRecognition,
-                )
-            }
-        }
-    }
-}

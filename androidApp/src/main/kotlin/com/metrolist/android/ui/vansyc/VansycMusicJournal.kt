@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -41,6 +42,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -183,14 +185,15 @@ fun VansycMusicJournalSheet(
         containerColor = VansycColors.ObsidianBlack,
         contentColor = VansycColors.PureWhite,
     ) {
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
+        CompositionLocalProvider(LocalVansycDarkSurface provides true) {
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = "VANSYC MUSIC JOURNAL",
@@ -224,10 +227,14 @@ fun VansycMusicJournalSheet(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     moods.forEach { mood ->
+                        val isSelected = selectedMood == mood
                         FilterChip(
-                            selected = selectedMood == mood,
+                            selected = isSelected,
                             onClick = { selectedMood = mood },
                             label = { Text(mood) },
+                            shape = CircleShape,
+                            colors = vansycFilterChipColors(accent = accent, softAccent = softAccent),
+                            border = vansycFilterChipBorder(selected = isSelected, softAccent = softAccent),
                         )
                     }
                 }
@@ -236,6 +243,8 @@ fun VansycMusicJournalSheet(
                     value = draftNote,
                     onValueChange = { draftNote = it },
                     placeholder = { Text("Write a lyric line, memory, or vibe...", color = VansycColors.MutedSilver) },
+                    shape = RoundedCornerShape(16.dp),
+                    colors = vansycTextFieldColors(accent = accent),
                     modifier = Modifier.fillMaxWidth().testTag("journal_note_input"),
                     maxLines = 4,
                 )
@@ -312,6 +321,7 @@ fun VansycMusicJournalSheet(
                 }
             }
             Spacer(Modifier.height(14.dp))
+        }
         }
     }
 }
