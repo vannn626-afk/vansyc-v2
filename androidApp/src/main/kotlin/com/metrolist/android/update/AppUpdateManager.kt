@@ -72,10 +72,10 @@ data class GitHubRelease(
                         BLOCKED_APK_MARKERS.none { marker -> asset.name.contains(marker, ignoreCase = true) }
                 }
             val preferredNames =
-                PREFERRED_APK_NAMES + listOf("metrolist-android-$version.apk", "metrolist-android-$version-universal.apk")
+                PREFERRED_APK_NAMES + listOf("vansyc-$version.apk", "vansyc-android-$version.apk", "vansyc-android-$version-universal.apk")
             return preferredNames.firstNotNullOfOrNull { preferred ->
                 candidates.singleOrNull { it.name.equals(preferred, ignoreCase = true) }
-            }
+            } ?: candidates.singleOrNull()
         }
 }
 
@@ -123,11 +123,19 @@ enum class UpdateFailure { CHECK, NO_APK, DOWNLOAD, DIGEST, INSTALL }
 
 object AppUpdateManager {
     const val CHANNEL_ID = "updates"
-    private const val RELEASES_URL = "https://api.github.com/repos/MetrolistGroup/Metrolist/releases?per_page=50"
-    private const val NIGHTLY_RELEASE_URL = "https://api.github.com/repos/MetrolistGroup/Metrolist/releases/tags/$NIGHTLY_TAG"
+    private const val UPSTREAM_BLOCKED_REPO = "MetrolistGroup/Metrolist"
     private const val NOTIFICATION_ID = 1400
     private const val MAX_APK_BYTES = 512L * 1024 * 1024
     private const val MIN_FREE_SPACE_BYTES = 16L * 1024 * 1024
+
+    private val updateRepo: String = BuildConfig.VANSYC_UPDATE_REPO.trim().trim('/')
+    val hasReleaseSource: Boolean
+        get() = updateRepo.isNotEmpty() && !updateRepo.equals(UPSTREAM_BLOCKED_REPO, ignoreCase = true)
+
+    private val releasesUrl: String
+        get() = "https://api.github.com/repos/$updateRepo/releases?per_page=50"
+    private val nightlyReleaseUrl: String
+        get() = "https://api.github.com/repos/$updateRepo/releases/tags/$NIGHTLY_TAG"
 
     val currentVersion: String = BuildConfig.VERSION_NAME
 
@@ -153,18 +161,29 @@ object AppUpdateManager {
     val state: StateFlow<AppUpdateState> = mutableState.asStateFlow()
     val releases: StateFlow<List<GitHubRelease>> = mutableReleases.asStateFlow()
 
+    private fun clearForeignCacheIfNeeded() {
+        if (Settings.shared.updateCacheSource != CACHE_SOURCE || !hasReleaseSource) {
+            Settings.shared.updateCacheSource = CACHE_SOURCE
+            Settings.shared.lastUpdateCheckAttemptTimestamp = 0L
+            Settings.shared.cachedAvailableUpdateJson = ""
+            Settings.shared.cachedUpdateReleasesJson = ""
+            Settings.shared.pendingUpdateReleaseJson = ""
+            Settings.shared.lastNotifiedUpdateVersion = ""
+            mutableReleases.value = emptyList()
+        }
+    }
+
     suspend fun checkAtStartup(
         context: Context,
         networkEnabled: Boolean,
     ): GitHubRelease? {
         if (!BuildConfig.UPDATER_ENABLED) return null
-        if (Settings.shared.updateCacheSource != CACHE_SOURCE) {
-            Settings.shared.updateCacheSource = CACHE_SOURCE
-            Settings.shared.lastUpdateCheckAttemptTimestamp = 0L
-            Settings.shared.lastUpdateCheckTimestamp = 0L
-            Settings.shared.cachedAvailableUpdateJson = ""
-            Settings.shared.cachedUpdateReleasesJson = ""
-            Settings.shared.pendingUpdateReleaseJson = ""
+        clearForeignCacheIfNeeded()
+        if (!hasReleaseSource) {
+            val now = System.currentTimeMillis()
+            Settings.shared.lastUpdateCheckTimestamp = now
+            mutableState.value = AppUpdateState.UpToDate(now)
+            return null
         }
         val now = System.currentTimeMillis()
         val lastAttempt = Settings.shared.lastUpdateCheckAttemptTimestamp
@@ -192,7 +211,12 @@ object AppUpdateManager {
     suspend fun loadReleaseHistory() =
         withContext(Dispatchers.IO) {
             operationMutex.withLock {
-                if (mutableReleases.value.isEmpty()) mutableReleases.value = cachedReleases()
+                clearForeignCacheIfNeeded()
+                if (!hasReleaseSource) {
+                    mutableReleases.value = emptyList()
+                } else if (mutableReleases.value.isEmpty()) {
+                    mutableReleases.value = cachedReleases()
+                }
             }
         }
 
@@ -204,6 +228,13 @@ object AppUpdateManager {
         withContext(Dispatchers.IO) {
             operationMutex.withLock {
                 if (!BuildConfig.UPDATER_ENABLED) return@withLock null
+                clearForeignCacheIfNeeded()
+                if (!hasReleaseSource) {
+                    val now = System.currentTimeMillis()
+                    if (!crashRecovery) Settings.shared.lastUpdateCheckTimestamp = now
+                    mutableState.value = AppUpdateState.UpToDate(now)
+                    return@withLock null
+                }
                 when (val active = mutableState.value) {
                     is AppUpdateState.Downloading -> {
                         return@withLock active.release
@@ -223,10 +254,10 @@ object AppUpdateManager {
                     val request =
                         Request
                             .Builder()
-                            .url(RELEASES_URL)
+                            .url(releasesUrl)
                             .header("Accept", "application/vnd.github+json")
                             .header("X-GitHub-Api-Version", "2022-11-28")
-                            .header("User-Agent", "Metrolist/${BuildConfig.VERSION_NAME}")
+                            .header("User-Agent", "VANSYC/${BuildConfig.VERSION_NAME}")
                             .build()
                     val allReleases =
                         client.newCall(request).execute().use { response ->
@@ -278,13 +309,14 @@ object AppUpdateManager {
     }
 
     private fun fetchNightlyRelease(): GitHubRelease? {
+        if (!hasReleaseSource) return null
         val request =
             Request
                 .Builder()
-                .url(NIGHTLY_RELEASE_URL)
+                .url(nightlyReleaseUrl)
                 .header("Accept", "application/vnd.github+json")
                 .header("X-GitHub-Api-Version", "2022-11-28")
-                .header("User-Agent", "Metrolist/${BuildConfig.VERSION_NAME}")
+                .header("User-Agent", "VANSYC/${BuildConfig.VERSION_NAME}")
                 .build()
         return client
             .newCall(request)
@@ -319,13 +351,13 @@ object AppUpdateManager {
                 check(asset.size in 1..MAX_APK_BYTES) { "Invalid update size" }
                 val updateDir = File(context.cacheDir, "updates").apply { mkdirs() }
                 updateDir.listFiles()?.forEach(File::delete)
-                val partial = File(updateDir, "Metrolist-${release.version}.apk.part")
-                val output = File(updateDir, "Metrolist-${release.version}.apk")
+                val partial = File(updateDir, "VANSYC-${release.version}.apk.part")
+                val output = File(updateDir, "VANSYC-${release.version}.apk")
                 val request =
                     Request
                         .Builder()
                         .url(asset.downloadUrl)
-                        .header("User-Agent", "Metrolist/${BuildConfig.VERSION_NAME}")
+                        .header("User-Agent", "VANSYC/${BuildConfig.VERSION_NAME}")
                         .build()
                 var downloaded = 0L
                 val call = client.newCall(request).also { activeDownload = it }
@@ -365,8 +397,8 @@ object AppUpdateManager {
                     return@runCatching
                 }
                 check(partial.renameTo(output)) { "Could not finalize update" }
-                // Android's installer still rejects an update signed by a different key.
-                if (!skipVerification && !verifyApkIdentity(context, output)) {
+                // Never allow a foreign package (such as upstream Metrolist) to replace VANSYC, even with force install.
+                if (!verifyPackageName(context, output) || (!skipVerification && !verifyApkIdentity(context, output))) {
                     output.delete()
                     mutableState.value = AppUpdateState.Error(UpdateFailure.DIGEST, release)
                     return@runCatching
@@ -645,6 +677,16 @@ object AppUpdateManager {
     }
 
     @Suppress("DEPRECATION")
+    private fun verifyPackageName(
+        context: Context,
+        file: File,
+    ): Boolean =
+        runCatching {
+            val archive = context.packageManager.getPackageArchiveInfo(file.absolutePath, 0) ?: return false
+            archive.packageName == context.packageName
+        }.getOrDefault(false)
+
+    @Suppress("DEPRECATION")
     internal fun verifyApkIdentity(
         context: Context,
         file: File,
@@ -710,12 +752,13 @@ object AppUpdateManager {
 }
 
 private const val CHECK_INTERVAL_MILLIS = 60 * 60 * 1_000L
-private const val CACHE_SOURCE = "github-releases-metrolist-v1"
+private const val CACHE_SOURCE = "github-releases-vansyc-v3"
 private val PREFERRED_APK_NAMES =
     listOf(
-        "Metrolist.apk",
-        "Metrolist-Android-release.apk",
+        "VANSYC.apk",
+        "VANSYC-release.apk",
+        "VANSYC-Android-release.apk",
         "androidApp-release.apk",
-        "nightly-Metrolist-Android-release.apk",
+        "nightly-VANSYC-Android-release.apk",
     )
-private val BLOCKED_APK_MARKERS = listOf("debug", "unsigned", "unaligned", "test", "benchmark")
+private val BLOCKED_APK_MARKERS = listOf("debug", "unsigned", "unaligned", "test", "benchmark", "metrolist")

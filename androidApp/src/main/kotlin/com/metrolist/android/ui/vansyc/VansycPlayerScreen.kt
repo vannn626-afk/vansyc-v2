@@ -54,6 +54,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -98,6 +99,7 @@ import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
 import com.metrolist.android.playback.LocalPlayerConnection
 import com.metrolist.android.posterr.PosterrCompositor
+import com.metrolist.android.ui.menu.LyricsMenu as AndroidLyricsMenu
 import com.metrolist.shared.api.lyrics.LyricsUtils
 import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.settings.Settings
@@ -117,7 +119,9 @@ private data class VansycLyricLine(
     val translation: String?,
 )
 
-private val LRC_TIMESTAMP_REGEX = Regex("""^\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?]\s*(.*)$""")
+private val LRC_TAG_REGEX = Regex("""\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?]""")
+private val LRC_WORD_TAG_REGEX = Regex("""<\d{1,3}:\d{2}(?:[.:]\d{1,3})?>""")
+private val LRC_METADATA_REGEX = Regex("""^\[(ar|ti|al|by|au|re|ve|length|offset):.*]$""", RegexOption.IGNORE_CASE)
 
 private fun parseSyncedLyricLines(
     rawEditable: String,
@@ -125,38 +129,58 @@ private fun parseSyncedLyricLines(
 ): List<VansycLyricLine> {
     if (rawEditable.isBlank()) return emptyList()
     val rawLines = rawEditable.lines().filter { it.isNotBlank() }
-    return rawLines.mapIndexedNotNull { idx, raw ->
+    val parsed = mutableListOf<VansycLyricLine>()
+    var hasAnyTimestamp = false
+
+    rawLines.forEachIndexed { idx, raw ->
         val trimmed = raw.trim()
-        val match = LRC_TIMESTAMP_REGEX.matchEntire(trimmed)
-        if (match != null) {
-            val mins = match.groupValues[1].toLongOrNull() ?: 0L
-            val secs = match.groupValues[2].toLongOrNull() ?: 0L
-            val fracStr = match.groupValues[3]
-            val fracMs =
-                when (fracStr.length) {
-                    1 -> (fracStr.toLongOrNull() ?: 0L) * 100L
-                    2 -> (fracStr.toLongOrNull() ?: 0L) * 10L
-                    3 -> fracStr.toLongOrNull() ?: 0L
-                    else -> 0L
-                }
-            val lyricText = match.groupValues[4].trim()
-            if (lyricText.isBlank()) {
-                null
-            } else {
-                VansycLyricLine(
-                    timeMs = mins * 60_000L + secs * 1000L + fracMs,
-                    text = lyricText,
-                    translation = translations.getOrNull(idx)?.takeIf { it.isNotBlank() },
-                )
+        if (trimmed.isEmpty() || LRC_METADATA_REGEX.matches(trimmed)) return@forEachIndexed
+        val matches = LRC_TAG_REGEX.findAll(trimmed).toList()
+        if (matches.isNotEmpty() && matches.first().range.first == 0) {
+            val cleanedText =
+                LRC_TAG_REGEX
+                    .replace(trimmed, "")
+                    .let { LRC_WORD_TAG_REGEX.replace(it, "") }
+                    .replace(Regex("""\s{2,}"""), " ")
+                    .trim()
+            if (cleanedText.isBlank()) return@forEachIndexed
+            val translation = translations.getOrNull(idx)?.takeIf { it.isNotBlank() }
+            hasAnyTimestamp = true
+            matches.forEach { match ->
+                val mins = match.groupValues[1].toLongOrNull() ?: 0L
+                val secs = match.groupValues[2].toLongOrNull() ?: 0L
+                val fracStr = match.groupValues[3]
+                val fracMs =
+                    when (fracStr.length) {
+                        1 -> (fracStr.toLongOrNull() ?: 0L) * 100L
+                        2 -> (fracStr.toLongOrNull() ?: 0L) * 10L
+                        3 -> fracStr.toLongOrNull() ?: 0L
+                        else -> 0L
+                    }
+                parsed +=
+                    VansycLyricLine(
+                        timeMs = mins * 60_000L + secs * 1000L + fracMs,
+                        text = cleanedText,
+                        translation = translation,
+                    )
             }
         } else {
-            VansycLyricLine(
-                timeMs = null,
-                text = trimmed,
-                translation = translations.getOrNull(idx)?.takeIf { it.isNotBlank() },
-            )
+            val cleanedText =
+                LRC_WORD_TAG_REGEX
+                    .replace(trimmed, "")
+                    .replace(Regex("""\s{2,}"""), " ")
+                    .trim()
+            if (cleanedText.isNotBlank()) {
+                parsed +=
+                    VansycLyricLine(
+                        timeMs = null,
+                        text = cleanedText,
+                        translation = translations.getOrNull(idx)?.takeIf { it.isNotBlank() },
+                    )
+            }
         }
     }
+    return if (hasAnyTimestamp) parsed.sortedBy { it.timeMs ?: Long.MAX_VALUE } else parsed
 }
 
 private fun formatPlayerTime(ms: Long): String {
@@ -204,6 +228,7 @@ fun VansycPlayerScreen(
         }
 
     var showLyricsMode by remember { mutableStateOf(false) }
+    var showLyricsMenu by remember { mutableStateOf(false) }
     var showQueueSheet by remember { mutableStateOf(false) }
     var showAudioSheet by remember { mutableStateOf(false) }
     var showLyricMaker by remember { mutableStateOf(false) }
@@ -211,6 +236,9 @@ fun VansycPlayerScreen(
     var selectedLyricQuoteLine by remember { mutableStateOf<VansycLyricLine?>(null) }
     var showVisualizerSheet by remember { mutableStateOf(false) }
     var isExportingVinyl by remember { mutableStateOf(false) }
+    var lastLoadedLyricsSongId by remember { mutableStateOf<String?>(null) }
+    var isFetchingLyrics by remember { mutableStateOf(false) }
+    var lyricsFetchTrigger by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
 
     val sleepEndTimeMs by VansycSleepTimerTracker.endTimeMs.collectAsState()
@@ -235,8 +263,34 @@ fun VansycPlayerScreen(
     var isScrubbing by remember { mutableStateOf(false) }
     var scrubPositionMs by remember { mutableFloatStateOf(0f) }
 
+    fun requestLyricsLoad(skipCache: Boolean) {
+        val song = uiState.currentSong ?: return
+        isFetchingLyrics = true
+        lyricsFetchTrigger += 1
+        lastLoadedLyricsSongId = song.id
+        viewModel.loadLyrics(
+            songId = song.id,
+            title = song.title,
+            artist = song.artists.joinToString { it.name },
+            duration = song.duration,
+            album = song.album,
+            skipCache = skipCache,
+            forceAiTranslation = uiState.manualAiTranslationEnabled,
+            isCustomQuery = false,
+        )
+    }
+
     LaunchedEffect(showLyricsMode) {
         onLyricsVisibleChange(showLyricsMode)
+    }
+
+    LaunchedEffect(uiState.currentSong?.id, showLyricsMode) {
+        val song = uiState.currentSong ?: return@LaunchedEffect
+        val songChanged = song.id != lastLoadedLyricsSongId
+        val openedWithoutLyrics = showLyricsMode && uiState.lyrics.isEmpty() && uiState.rawLyrics.isNullOrBlank()
+        if (songChanged || openedWithoutLyrics) {
+            requestLyricsLoad(skipCache = false)
+        }
     }
 
     BackHandler(enabled = showLyricsMode) {
@@ -245,9 +299,25 @@ fun VansycPlayerScreen(
 
     val parsedLyrics by remember(uiState.rawLyrics, uiState.lyrics) {
         derivedStateOf {
-            val editable = LyricsUtils.lyricsForEditing(uiState.rawLyrics, uiState.lyrics)
+            val editable =
+                LyricsUtils
+                    .lyricsForEditing(uiState.rawLyrics, uiState.lyrics)
+                    .ifBlank { LyricsUtils.toPlainText(uiState.lyrics) }
             val translations = uiState.lyrics.map { it.translatedText }
             parseSyncedLyricLines(editable, translations)
+        }
+    }
+
+    LaunchedEffect(parsedLyrics.size, uiState.currentSong?.id) {
+        if (parsedLyrics.isNotEmpty()) {
+            isFetchingLyrics = false
+        }
+    }
+
+    LaunchedEffect(isFetchingLyrics, uiState.currentSong?.id, lyricsFetchTrigger) {
+        if (isFetchingLyrics) {
+            delay(6_000L)
+            isFetchingLyrics = false
         }
     }
 
@@ -512,6 +582,7 @@ fun VansycPlayerScreen(
                         artworkUrl = artworkUrl,
                         lines = parsedLyrics,
                         activeIndex = activeLyricIndex,
+                        isLoading = isFetchingLyrics,
                         fontSizeSp = lyricsFontSizeSp,
                         airySpacing = lyricsAirySpacing,
                         showTranslations = showTranslations,
@@ -525,6 +596,8 @@ fun VansycPlayerScreen(
                             showTranslations = !showTranslations
                             Settings.shared.lyricsShowTranslations = showTranslations
                         },
+                        onRefetchLyrics = { requestLyricsLoad(skipCache = true) },
+                        onOpenLyricsMenu = { showLyricsMenu = true },
                         onOpenLyricMaker = {
                             lyricMakerFocusedQuote = null
                             showLyricMaker = true
@@ -1037,6 +1110,80 @@ fun VansycPlayerScreen(
             onDismiss = { showVisualizerSheet = false },
         )
     }
+
+    // Lyrics Sources, Custom Search, Editor & Provider Switcher
+    if (showLyricsMenu) {
+        val currentSong = uiState.currentSong
+        AndroidLyricsMenu(
+            songId = currentSong?.id.orEmpty(),
+            lyrics = uiState.lyrics,
+            rawLyrics = uiState.rawLyrics,
+            songTitle = currentSong?.title ?: activeSong?.title ?: "Unknown",
+            artistName = currentSong?.artists?.joinToString(", ") { it.displayName } ?: artistDisplay,
+            searchTitle = uiState.lyricsQueryTitle ?: currentSong?.title.orEmpty(),
+            searchArtist = uiState.lyricsQueryArtist ?: currentSong?.artists?.joinToString(", ") { it.name }.orEmpty(),
+            artworkUrl = currentSong?.displayThumbnail ?: artworkUrl,
+            lyricsOffsetMs = uiState.lyricsOffsetMs,
+            manualAiTranslationEnabled =
+                uiState.manualAiTranslationEnabled ||
+                    uiState.lyrics.any { !it.translatedText.isNullOrBlank() || !it.backgroundTranslatedText.isNullOrBlank() },
+            providerSearch = uiState.lyricsProviderSearch,
+            onDismiss = { showLyricsMenu = false },
+            onManualAiTranslationChange = { enabled ->
+                viewModel.setManualLyricsTranslation(enabled)
+            },
+            onRefetchLyrics = { customTitle, customArtist ->
+                currentSong?.let { song ->
+                    isFetchingLyrics = true
+                    lyricsFetchTrigger += 1
+                    val defaultArtist = song.artists.joinToString { it.name }
+                    val resolvedTitle = customTitle?.takeIf { it.isNotBlank() } ?: song.title
+                    val resolvedArtist = customArtist?.trim() ?: defaultArtist
+                    val isCustomQuery =
+                        (customTitle != null || customArtist != null) &&
+                            LyricsUtils.isCustomLyricsQuery(resolvedTitle, resolvedArtist, song.title, defaultArtist)
+                    viewModel.loadLyrics(
+                        songId = song.id,
+                        title = resolvedTitle,
+                        artist = resolvedArtist,
+                        duration = song.duration,
+                        album = song.album,
+                        skipCache = true,
+                        forceAiTranslation = uiState.manualAiTranslationEnabled,
+                        isCustomQuery = isCustomQuery,
+                    )
+                }
+            },
+            onLoadProviderResults = { customTitle, customArtist ->
+                currentSong?.let { song ->
+                    val defaultArtist = song.artists.joinToString { it.name }
+                    val resolvedTitle = customTitle?.takeIf { it.isNotBlank() } ?: song.title
+                    val resolvedArtist = customArtist?.trim() ?: defaultArtist
+                    val isCustomQuery =
+                        (customTitle != null || customArtist != null) &&
+                            LyricsUtils.isCustomLyricsQuery(resolvedTitle, resolvedArtist, song.title, defaultArtist)
+                    viewModel.loadLyricsProviderResults(
+                        songId = song.id,
+                        title = resolvedTitle,
+                        artist = resolvedArtist,
+                        duration = song.duration,
+                        album = song.album,
+                        isCustomQuery = isCustomQuery,
+                    )
+                }
+            },
+            onSelectProviderResult = { result ->
+                currentSong?.let { song -> viewModel.selectLyricsProviderResult(song.id, result) }
+            },
+            onShowLyricsOffset = null,
+            onLyricsChanged = {
+                currentSong?.let { song -> viewModel.refreshEditedLyrics(song.id) }
+            },
+            onNewAiTranslation = {
+                viewModel.setManualLyricsTranslation(true)
+            },
+        )
+    }
 }
 
 @Composable
@@ -1312,6 +1459,7 @@ private fun VansycCinematicLyricsView(
     artworkUrl: String?,
     lines: List<VansycLyricLine>,
     activeIndex: Int,
+    isLoading: Boolean,
     fontSizeSp: Float,
     airySpacing: Boolean,
     showTranslations: Boolean,
@@ -1322,6 +1470,8 @@ private fun VansycCinematicLyricsView(
     onFontSizeChange: (Float) -> Unit,
     onToggleAiry: () -> Unit,
     onToggleTranslations: () -> Unit,
+    onRefetchLyrics: () -> Unit,
+    onOpenLyricsMenu: () -> Unit,
     onOpenLyricMaker: () -> Unit,
 ) {
     val listState = rememberLazyListState()
@@ -1427,6 +1577,24 @@ private fun VansycCinematicLyricsView(
             )
             FilterChip(
                 selected = false,
+                onClick = onRefetchLyrics,
+                label = { Text("Refetch") },
+                shape = CircleShape,
+                colors = vansycFilterChipColors(softAccent = softAccent),
+                border = vansycFilterChipBorder(selected = false, softAccent = softAccent),
+                modifier = Modifier.testTag("vansyc_lyrics_refetch_chip"),
+            )
+            FilterChip(
+                selected = false,
+                onClick = onOpenLyricsMenu,
+                label = { Text("Sources & Edit") },
+                shape = CircleShape,
+                colors = vansycFilterChipColors(softAccent = softAccent),
+                border = vansycFilterChipBorder(selected = false, softAccent = softAccent),
+                modifier = Modifier.testTag("vansyc_lyrics_sources_chip"),
+            )
+            FilterChip(
+                selected = false,
                 onClick = onOpenLyricMaker,
                 label = { Text("Design Lyric Card") },
                 shape = CircleShape,
@@ -1435,7 +1603,7 @@ private fun VansycCinematicLyricsView(
             )
         }
 
-        // Lyrics Body or Honest Empty State
+        // Lyrics Body, Loading Indicator, or Interactive Empty State
         if (lines.isEmpty()) {
             Box(
                 modifier =
@@ -1450,32 +1618,72 @@ private fun VansycCinematicLyricsView(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Icon(
-                        imageVector = MetrolistIcons.Outlined.MusicNote,
-                        contentDescription = null,
-                        tint = softAccent,
-                        modifier = Modifier.size(36.dp),
-                    )
-                    Text(
-                        text = "No Synchronized Lyrics Found",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = VansycColors.PureWhite,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
-                    )
-                    Text(
-                        text = "This track does not have synced lyrics loaded yet. You can still launch Lyric Maker to craft a custom lyric card.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = VansycColors.SilverMist,
-                        textAlign = TextAlign.Center,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    VansycGlassPillButton(
-                        label = "Open Lyric Maker",
-                        icon = MetrolistIcons.Outlined.Edit,
-                        highlighted = true,
-                        onClick = onOpenLyricMaker,
-                    )
+                    if (isLoading) {
+                        CircularProgressIndicator(
+                            color = softAccent,
+                            strokeWidth = 2.6.dp,
+                            modifier = Modifier.size(34.dp),
+                        )
+                        Text(
+                            text = "Loading Synchronized Lyrics...",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = VansycColors.PureWhite,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                        )
+                        Text(
+                            text = "Fetching timed lyrics from available music providers.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = VansycColors.SilverMist,
+                            textAlign = TextAlign.Center,
+                        )
+                    } else {
+                        Icon(
+                            imageVector = MetrolistIcons.Outlined.MusicNote,
+                            contentDescription = null,
+                            tint = softAccent,
+                            modifier = Modifier.size(36.dp),
+                        )
+                        Text(
+                            text = "No Synchronized Lyrics Found",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = VansycColors.PureWhite,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                        )
+                        Text(
+                            text = "Tap Retry Fetch or choose another provider/search query to load lyrics for this track.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = VansycColors.SilverMist,
+                            textAlign = TextAlign.Center,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            VansycGlassPillButton(
+                                label = "Retry Fetch",
+                                icon = MetrolistIcons.Outlined.Refresh,
+                                highlighted = true,
+                                onClick = onRefetchLyrics,
+                                modifier = Modifier.testTag("vansyc_lyrics_empty_retry"),
+                            )
+                            VansycGlassPillButton(
+                                label = "Sources",
+                                icon = MetrolistIcons.Outlined.Search,
+                                highlighted = false,
+                                onClick = onOpenLyricsMenu,
+                                modifier = Modifier.testTag("vansyc_lyrics_empty_sources"),
+                            )
+                        }
+                        VansycGlassPillButton(
+                            label = "Open Lyric Maker",
+                            icon = MetrolistIcons.Outlined.Edit,
+                            highlighted = false,
+                            onClick = onOpenLyricMaker,
+                        )
+                    }
                 }
             }
         } else {

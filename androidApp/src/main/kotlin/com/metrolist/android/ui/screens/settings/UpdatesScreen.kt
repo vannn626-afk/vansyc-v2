@@ -372,9 +372,11 @@ private suspend fun shareInstalledApk(context: Context) {
             val now = System.currentTimeMillis()
             directory
                 .listFiles()
-                ?.filter { it.name.startsWith("metrolist-") && now - it.lastModified() > APK_SHARE_CACHE_MAX_AGE_MS }
-                ?.forEach(File::delete)
-            val destination = File.createTempFile("metrolist-", ".apk", directory)
+                ?.filter {
+                    (it.name.startsWith("vansyc-") || it.name.startsWith("metrolist-")) &&
+                        now - it.lastModified() > APK_SHARE_CACHE_MAX_AGE_MS
+                }?.forEach(File::delete)
+            val destination = File.createTempFile("vansyc-", ".apk", directory)
             try {
                 sourceApk.copyTo(destination, overwrite = true)
                 FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", destination)
@@ -746,6 +748,13 @@ fun UpdateDetailsScreen(
                                         .orEmpty(),
                             ),
                     )
+                    if (!AppUpdateManager.hasReleaseSource) {
+                        Text(
+                            text = "VANSYC updates are managed exclusively through Leovan Studio builds. Upstream Metrolist APK releases are blocked automatically to keep VANSYC intact.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 } else {
                     UpdateInfo(
                         version = release.version,

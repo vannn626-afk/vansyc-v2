@@ -273,6 +273,7 @@ android {
 
         buildConfigField("Long", "DISCORD_APP_ID", "1447278780795064401L")
         buildConfigField("Boolean", "UPDATER_ENABLED", "true")
+        buildConfigField("String", "VANSYC_UPDATE_REPO", "\"${System.getenv("VANSYC_UPDATE_REPO").orEmpty()}\"")
         buildConfigField("String", "BUNDLED_LANGUAGE_TAGS", "\"${bundledLanguageTags.joinToString(",")}\"")
     }
 
