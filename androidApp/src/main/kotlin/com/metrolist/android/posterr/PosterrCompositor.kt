@@ -35,7 +35,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 enum class PosterrCardStyle(val label: String) {
     LIQUID_GLASS("Liquid Glass"),
@@ -105,6 +108,33 @@ data class PosterrBackgroundTuning(
     val bgScale: Float = 1f,
     val bgOffsetX: Float = 0f,
     val bgOffsetY: Float = 0f,
+)
+
+enum class PosterrMotionPreset(val label: String) {
+    GENTLE_FLOAT("Soft Float"),
+    PARALLAX_ORBIT("Orbit Drift"),
+    VINYL_DRIFT("Vinyl Breeze"),
+}
+
+data class PosterrLiveLyricConfig(
+    val enabled: Boolean = false,
+    val lines: List<String> = emptyList(),
+    val normalizedX: Float = 0.5f,
+    val normalizedY: Float = 0.80f,
+    val behindSubject: Boolean = false,
+    val accentArgb: Int? = null,
+)
+
+data class PosterrLiveConfig(
+    val enabled: Boolean = false,
+    val motionPreset: PosterrMotionPreset = PosterrMotionPreset.GENTLE_FLOAT,
+    val motionIntensity: Float = 0.72f,
+    val durationSec: Int = 8,
+    val audioUri: Uri? = null,
+    val audioLabel: String = "",
+    val audioDurationMs: Long = 0L,
+    val audioStartMs: Long = 0L,
+    val lyricConfig: PosterrLiveLyricConfig = PosterrLiveLyricConfig(),
 )
 
 data class SavedPosterrEntry(
@@ -274,6 +304,8 @@ object PosterrCompositor {
         outputHeight: Int? = null,
         alphaMaskForOverlay: Bitmap? = null,
         textOverlays: List<PosterrTextOverlay> = emptyList(),
+        animationTimeSec: Float? = null,
+        liveConfig: PosterrLiveConfig? = null,
     ): Bitmap {
         val (resolvedW, resolvedH) =
             if (outputWidth != null && outputHeight != null) {
@@ -284,6 +316,35 @@ object PosterrCompositor {
 
         val output = Bitmap.createBitmap(resolvedW, resolvedH, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(output)
+        renderCompositeIntoCanvas(
+            canvas = canvas,
+            resolvedW = resolvedW,
+            resolvedH = resolvedH,
+            originalPhoto = originalPhoto,
+            foregroundCutout = foregroundCutout,
+            cards = cards,
+            tuning = tuning,
+            alphaMaskForOverlay = alphaMaskForOverlay,
+            textOverlays = textOverlays,
+            animationTimeSec = animationTimeSec,
+            liveConfig = liveConfig,
+        )
+        return output
+    }
+
+    fun renderCompositeIntoCanvas(
+        canvas: Canvas,
+        resolvedW: Int,
+        resolvedH: Int,
+        originalPhoto: Bitmap,
+        foregroundCutout: Bitmap?,
+        cards: List<PosterrCardModel>,
+        tuning: PosterrBackgroundTuning = PosterrBackgroundTuning(),
+        alphaMaskForOverlay: Bitmap? = null,
+        textOverlays: List<PosterrTextOverlay> = emptyList(),
+        animationTimeSec: Float? = null,
+        liveConfig: PosterrLiveConfig? = null,
+    ) {
         val dstRect = RectF(0f, 0f, resolvedW.toFloat(), resolvedH.toFloat())
         val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         canvas.drawColor(Color.rgb(8, 9, 12))
@@ -310,13 +371,28 @@ object PosterrCompositor {
             canvas.drawRect(dstRect, vignettePaint)
         }
 
+        val activeLive = liveConfig?.takeIf { it.enabled }
+        val animatedCards =
+            if (activeLive != null && animationTimeSec != null) {
+                cards.mapIndexed { idx, card -> applyFloatingMotion(card, idx, animationTimeSec, activeLive) }
+            } else {
+                cards
+            }
+        val lyricCfg = activeLive?.lyricConfig?.takeIf { it.enabled && it.lines.isNotEmpty() }
+        val lyricT = animationTimeSec ?: 0f
+
         // Layer 2a: Depth typography behind foreground subject
         textOverlays.filter { it.behindSubject }.forEach { overlay ->
             drawTextOverlay(canvas, overlay, resolvedW, resolvedH)
         }
 
         // Layer 2b: Music cards positioned behind the foreground subject (respecting list Z-order)
-        drawCardList(canvas, cards.filter { it.behindSubject }, resolvedW, resolvedH)
+        drawCardList(canvas, animatedCards.filter { it.behindSubject }, resolvedW, resolvedH, animationTimeSec, activeLive)
+
+        // Optional behind-subject Liquid Glass Lyric Player card
+        if (lyricCfg != null && lyricCfg.behindSubject) {
+            drawLiquidGlassLyricPlayer(canvas, lyricCfg, resolvedW, resolvedH, lyricT, activeLive)
+        }
 
         // Layer 3: Extracted foreground subject overlapping & occluding behind-subject cards
         if (foregroundCutout != null) {
@@ -324,7 +400,12 @@ object PosterrCompositor {
         }
 
         // Layer 3b: Optional music cards elevated in front of the foreground subject
-        drawCardList(canvas, cards.filterNot { it.behindSubject }, resolvedW, resolvedH)
+        drawCardList(canvas, animatedCards.filterNot { it.behindSubject }, resolvedW, resolvedH, animationTimeSec, activeLive)
+
+        // Optional foreground Liquid Glass Lyric Player card
+        if (lyricCfg != null && !lyricCfg.behindSubject) {
+            drawLiquidGlassLyricPlayer(canvas, lyricCfg, resolvedW, resolvedH, lyricT, activeLive)
+        }
 
         // Optional foreground text overlays
         textOverlays.filterNot { it.behindSubject }.forEach { overlay ->
@@ -353,15 +434,82 @@ object PosterrCompositor {
                 }
             canvas.drawText("VANSYC", resolvedW * 0.5f, resolvedH * 0.966f, wmPaint)
         }
-
-        return output
     }
+
+    private fun applyFloatingMotion(
+        card: PosterrCardModel,
+        index: Int,
+        timeSec: Float,
+        liveConfig: PosterrLiveConfig,
+    ): PosterrCardModel {
+        val duration = liveConfig.durationSec.coerceAtLeast(3).toFloat()
+        val cycles = if (duration >= 10f) 2f else 1f
+        val omega = (2.0 * PI * cycles / duration).toFloat()
+        val phase = index * 1.45f
+        val intensity = liveConfig.motionIntensity.coerceIn(0.15f, 1.5f)
+        val angle = timeSec * omega + phase
+
+        val (dx, dy, dRotZ, dTiltX, dTiltY, dScale) =
+            when (liveConfig.motionPreset) {
+                PosterrMotionPreset.GENTLE_FLOAT ->
+                    FloatTuple6(
+                        dx = cos(angle * 0.5f) * 0.0055f * intensity,
+                        dy = sin(angle) * 0.0155f * intensity,
+                        dRotZ = sin(angle + 0.5f) * 1.55f * intensity,
+                        dTiltX = sin(angle * 0.5f) * 2.1f * intensity,
+                        dTiltY = cos(angle) * 3.4f * intensity,
+                        dScale = sin(angle) * 0.014f * intensity,
+                    )
+
+                PosterrMotionPreset.PARALLAX_ORBIT ->
+                    FloatTuple6(
+                        dx = sin(angle) * 0.0115f * intensity,
+                        dy = sin(angle * 2f) * 0.0125f * intensity,
+                        dRotZ = cos(angle) * 2.2f * intensity,
+                        dTiltX = sin(angle) * 3.8f * intensity,
+                        dTiltY = cos(angle) * 6.2f * intensity,
+                        dScale = cos(angle) * 0.018f * intensity,
+                    )
+
+                PosterrMotionPreset.VINYL_DRIFT ->
+                    FloatTuple6(
+                        dx = sin(angle * 0.5f) * 0.004f * intensity,
+                        dy = sin(angle) * 0.012f * intensity,
+                        dRotZ = sin(angle) * 1.1f * intensity,
+                        dTiltX = cos(angle) * 1.8f * intensity,
+                        dTiltY = sin(angle) * 2.8f * intensity,
+                        dScale = sin(angle * 2f) * 0.010f * intensity,
+                    )
+            }
+
+        val animatedProgress = ((card.progress + (timeSec / duration) * 0.24f) % 1f).coerceIn(0.05f, 0.98f)
+        return card.copy(
+            normalizedX = (card.normalizedX + dx).coerceIn(0.06f, 0.94f),
+            normalizedY = (card.normalizedY + dy).coerceIn(0.06f, 0.94f),
+            scale = (card.scale * (1f + dScale)).coerceIn(0.45f, 2.1f),
+            rotationZDeg = card.rotationZDeg + dRotZ,
+            perspectiveXDeg = card.perspectiveXDeg + dTiltX,
+            perspectiveYDeg = card.perspectiveYDeg + dTiltY,
+            progress = animatedProgress,
+        )
+    }
+
+    private data class FloatTuple6(
+        val dx: Float,
+        val dy: Float,
+        val dRotZ: Float,
+        val dTiltX: Float,
+        val dTiltY: Float,
+        val dScale: Float,
+    )
 
     private fun drawCardList(
         canvas: Canvas,
         cards: List<PosterrCardModel>,
         resolvedW: Int,
         resolvedH: Int,
+        animationTimeSec: Float?,
+        liveConfig: PosterrLiveConfig?,
     ) {
         if (cards.isEmpty()) return
         val baseCardWidth = resolvedW * 0.37f
@@ -379,8 +527,162 @@ object PosterrCompositor {
                 centerY = card.normalizedY * resolvedH,
                 cardWidth = w,
                 cardHeight = h,
+                animationTimeSec = animationTimeSec,
+                liveConfig = liveConfig,
             )
         }
+    }
+
+    private fun drawLiquidGlassLyricPlayer(
+        canvas: Canvas,
+        lyricConfig: PosterrLiveLyricConfig,
+        resolvedW: Int,
+        resolvedH: Int,
+        timeSec: Float,
+        liveConfig: PosterrLiveConfig,
+    ) {
+        val lines = lyricConfig.lines.filter { it.isNotBlank() }
+        if (lines.isEmpty()) return
+
+        val duration = liveConfig.durationSec.coerceAtLeast(3).toFloat()
+        val progressFraction = ((timeSec % duration) / duration).coerceIn(0f, 0.9999f)
+        val exactLineFloat = progressFraction * lines.size
+        val activeIdx = exactLineFloat.toInt().coerceIn(0, lines.lastIndex)
+        val lineSubProgress = (exactLineFloat - activeIdx).coerceIn(0f, 1f)
+
+        val floatBobPx =
+            sin(timeSec * (2.0 * PI / duration).toFloat() + 0.9f) *
+                resolvedH *
+                0.008f *
+                liveConfig.motionIntensity.coerceIn(0.15f, 1.5f)
+        val cardW = resolvedW * 0.80f
+        val cardH = resolvedW * 0.285f
+        val cx = lyricConfig.normalizedX * resolvedW
+        val cy = lyricConfig.normalizedY * resolvedH + floatBobPx
+        val rect = RectF(cx - cardW / 2f, cy - cardH / 2f, cx + cardW / 2f, cy + cardH / 2f)
+        val radius = cardH * 0.24f
+        val accentArgb = lyricConfig.accentArgb ?: Color.rgb(57, 133, 255)
+        val softAccentArgb = Color.rgb(114, 172, 255)
+
+        // Smoked Obsidian Liquid Glass Panel
+        val bgPaint =
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader =
+                    LinearGradient(
+                        rect.left,
+                        rect.top,
+                        rect.right,
+                        rect.bottom,
+                        Color.argb(198, 22, 27, 38),
+                        Color.argb(214, 8, 9, 12),
+                        Shader.TileMode.CLAMP,
+                    )
+                setShadowLayer(26f, 0f, 10f, Color.argb(150, 0, 0, 0))
+            }
+        canvas.drawRoundRect(rect, radius, radius, bgPaint)
+
+        // Optical top specular glass sheen
+        val sheenSweep = ((timeSec / duration) % 1f)
+        val sheenPaint =
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader =
+                    LinearGradient(
+                        rect.left + cardW * (sheenSweep - 0.35f),
+                        rect.top,
+                        rect.left + cardW * (sheenSweep + 0.35f),
+                        rect.bottom,
+                        intArrayOf(Color.TRANSPARENT, Color.argb(46, 255, 255, 255), Color.TRANSPARENT),
+                        floatArrayOf(0f, 0.5f, 1f),
+                        Shader.TileMode.CLAMP,
+                    )
+            }
+        canvas.drawRoundRect(rect, radius, radius, sheenPaint)
+
+        // Luminous glass rim
+        val borderPaint =
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = (resolvedW * 0.0022f).coerceAtLeast(1.8f)
+                shader =
+                    LinearGradient(
+                        rect.left,
+                        rect.top,
+                        rect.right,
+                        rect.bottom,
+                        intArrayOf(
+                            Color.argb(155, 255, 255, 255),
+                            (accentArgb and 0x00FFFFFF) or (165 shl 24),
+                            Color.argb(55, 255, 255, 255),
+                        ),
+                        floatArrayOf(0f, 0.5f, 1f),
+                        Shader.TileMode.CLAMP,
+                    )
+            }
+        canvas.drawRoundRect(rect, radius, radius, borderPaint)
+
+        val padH = cardW * 0.065f
+        val maxTextW = (cardW - padH * 2f).coerceAtLeast(20f)
+
+        // Header micro-pill: live dot + "LIVE LYRICS"
+        val dotRadius = cardH * 0.028f
+        val headerY = rect.top + cardH * 0.19f
+        val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = softAccentArgb }
+        canvas.drawCircle(rect.left + padH + dotRadius, headerY - dotRadius * 0.7f, dotRadius, dotPaint)
+
+        val badgePaint =
+            TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = softAccentArgb
+                textSize = cardH * 0.095f
+                letterSpacing = 0.18f
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            }
+        canvas.drawText("LIVE LYRICS", rect.left + padH + dotRadius * 3.2f, headerY, badgePaint)
+
+        // Previous, Active (luminous), and Next Lyric lines with subtle vertical glide
+        val slideOffset = (1f - lineSubProgress.coerceIn(0f, 0.22f) / 0.22f) * (cardH * 0.055f)
+        val prevLine = lines.getOrNull(activeIdx - 1)
+        val activeLine = lines[activeIdx]
+        val nextLine = lines.getOrNull(activeIdx + 1)
+
+        val mutedPaint =
+            TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb(128, 191, 199, 213)
+                textSize = cardH * 0.125f
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+            }
+        val activePaint =
+            TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE
+                textSize = cardH * 0.168f
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                setShadowLayer(12f, 0f, 0f, (accentArgb and 0x00FFFFFF) or (145 shl 24))
+            }
+
+        if (!prevLine.isNullOrBlank()) {
+            val prevEllip = TextUtils.ellipsize(prevLine, mutedPaint, maxTextW, TextUtils.TruncateAt.END).toString()
+            canvas.drawText(prevEllip, rect.left + padH, rect.top + cardH * 0.39f + slideOffset * 0.5f, mutedPaint)
+        }
+
+        val activeEllip = TextUtils.ellipsize(activeLine, activePaint, maxTextW, TextUtils.TruncateAt.END).toString()
+        canvas.drawText(activeEllip, rect.left + padH, rect.top + cardH * 0.60f + slideOffset, activePaint)
+
+        if (!nextLine.isNullOrBlank()) {
+            val nextEllip = TextUtils.ellipsize(nextLine, mutedPaint, maxTextW, TextUtils.TruncateAt.END).toString()
+            canvas.drawText(nextEllip, rect.left + padH, rect.top + cardH * 0.78f + slideOffset * 0.5f, mutedPaint)
+        }
+
+        // Sleek bottom live lyric progress bar
+        val barTop = rect.bottom - cardH * 0.11f
+        val barH = (cardH * 0.026f).coerceAtLeast(3f)
+        val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(58, 255, 255, 255) }
+        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accentArgb }
+        canvas.drawRoundRect(RectF(rect.left + padH, barTop, rect.right - padH, barTop + barH), barH, barH, trackPaint)
+        canvas.drawRoundRect(
+            RectF(rect.left + padH, barTop, rect.left + padH + maxTextW * progressFraction.coerceIn(0.03f, 1f), barTop + barH),
+            barH,
+            barH,
+            fillPaint,
+        )
     }
 
     private fun drawTextOverlay(
@@ -447,6 +749,8 @@ object PosterrCompositor {
         centerY: Float,
         cardWidth: Float,
         cardHeight: Float,
+        animationTimeSec: Float? = null,
+        liveConfig: PosterrLiveConfig? = null,
     ) {
         val saveCount = canvas.save()
 
@@ -565,7 +869,7 @@ object PosterrCompositor {
             }
         canvas.drawRoundRect(rect, radius, radius, bgPaint)
 
-        // Optical top specular glass reflection band on glass cards
+        // Optical top specular glass reflection band (plus animated gliding sheen in Live Mode)
         if (card.style == PosterrCardStyle.LIQUID_GLASS || card.style == PosterrCardStyle.CRYSTAL_BLUE || card.style == PosterrCardStyle.MINIMAL_PLAYER) {
             val sheenPaint =
                 Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -581,6 +885,25 @@ object PosterrCompositor {
                         )
                 }
             canvas.drawRoundRect(rect, radius, radius, sheenPaint)
+            if (animationTimeSec != null && liveConfig?.enabled == true) {
+                val loopDur = liveConfig.durationSec.coerceAtLeast(3).toFloat()
+                val sweep = ((animationTimeSec / loopDur) % 1f)
+                val glintX = cardWidth * (-0.3f + sweep * 1.6f)
+                val glintPaint =
+                    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        shader =
+                            LinearGradient(
+                                glintX - cardWidth * 0.28f,
+                                0f,
+                                glintX + cardWidth * 0.28f,
+                                cardHeight * 0.7f,
+                                intArrayOf(Color.TRANSPARENT, Color.argb(42, 255, 255, 255), Color.TRANSPARENT),
+                                floatArrayOf(0f, 0.5f, 1f),
+                                Shader.TileMode.CLAMP,
+                            )
+                    }
+                canvas.drawRoundRect(rect, radius, radius, glintPaint)
+            }
         }
 
         val accentWithBorderAlpha = (resolvedAccentArgb and 0x00FFFFFF) or (175 shl 24)
@@ -618,7 +941,14 @@ object PosterrCompositor {
                 val discCenterX = pad + sleeveSize * 0.94f
                 val discCenterY = pad + sleeveSize * 0.50f
                 val discRadius = sleeveSize * 0.44f
-                drawVinylDisc(canvas, discCenterX, discCenterY, discRadius, resolvedAccentArgb)
+                if (animationTimeSec != null && liveConfig?.enabled == true) {
+                    canvas.save()
+                    canvas.rotate(animationTimeSec * 48f, discCenterX, discCenterY)
+                    drawVinylDisc(canvas, discCenterX, discCenterY, discRadius, resolvedAccentArgb)
+                    canvas.restore()
+                } else {
+                    drawVinylDisc(canvas, discCenterX, discCenterY, discRadius, resolvedAccentArgb)
+                }
                 RectF(pad, pad, pad + sleeveSize, pad + sleeveSize)
             } else {
                 RectF(pad, pad, pad + fullArtSize, pad + fullArtSize)

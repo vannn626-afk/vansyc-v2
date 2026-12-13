@@ -1,0 +1,834 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>VANSYC — Audio Architecture for Android | Leovan Studio</title>
+    <meta
+      name="description"
+      content="VANSYC adalah pemutar musik Android berarsitektur Liquid Glass dengan Posterr 3.0 Live Photo, Synchronized Lyrics, dan Universal Vansyc Island. Dikembangkan oleh Fanndii (Leovan Studio)."
+    />
+    <meta name="theme-color" content="#0B0C0E" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+
+    <!-- Stylish Editorial Swiss Font Pairing -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=Syne:wght@700;800&display=swap"
+      rel="stylesheet"
+    />
+
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <!-- =======================================================
+         00. SWISS TOP BAR
+         ======================================================= -->
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a href="#top" class="brand-lockup" aria-label="VANSYC Home">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 108 108" width="22" height="22" fill="currentColor">
+              <path
+                d="M23.03,34.70L40.69,34.72L41.44,34.78L42.77,35.07L43.66,35.37L44.78,35.91L45.81,36.58L46.97,37.55L47.76,38.37L48.73,39.63L56.93,54.25L57.02,54.28L66.95,38.07L67.86,37.01L68.97,36.11L69.86,35.59L70.90,35.16L71.72,34.92L72.83,34.75L85.00,34.73L63.49,70.65L63.06,71.32L62.66,71.68L62.07,71.94L61.55,71.87L61.03,71.55L60.65,71.10L49.54,50.61L49.08,49.96L48.64,49.55L48.19,49.32L47.67,49.17L47.56,49.28L47.55,50.17L47.53,64.49L47.39,65.53L47.09,66.64L46.66,67.68L45.97,68.87L45.08,69.98L44.40,70.65L42.85,71.79L41.88,72.31L40.99,72.68L38.99,73.20L36.98,73.30L36.02,73.21L34.98,72.99L33.87,72.60L33.12,72.23L32.31,71.71L31.66,71.17L30.80,70.21L29.95,68.72L29.66,67.91L29.48,67.09L29.40,65.68L29.57,64.34L29.88,63.30L30.21,62.56L31.10,61.08L32.26,59.82L33.64,58.77L35.28,57.95L37.06,57.42L38.76,57.22L40.32,57.27L41.81,57.59L43.29,58.17L44.92,59.10L44.98,59.00L44.74,58.41L44.05,57.22L42.51,55.21L24.89,36.80L23.00,34.81Z"
+              />
+            </svg>
+          </span>
+          <span>VANSYC</span>
+          <span class="brand-sub">LEOVAN STUDIO</span>
+        </a>
+
+        <nav class="nav-links" aria-label="Navigasi Utama">
+          <a href="#features">01 Fitur</a>
+          <a href="#posterr-live">02 Posterr Live</a>
+          <a href="#download">03 Unduh APK</a>
+          <a href="#developer">04 Developer</a>
+        </nav>
+
+        <div class="topbar-actions">
+          <button
+            type="button"
+            id="themeToggle"
+            class="theme-switch"
+            aria-label="Ganti mode tampilan Paper atau Obsidian"
+          >
+            <span class="theme-dot" aria-hidden="true"></span>
+            <span id="themeLabel">PAPER</span>
+          </button>
+          <a href="#download" class="btn btn-primary btn-sm">Download APK ↓</a>
+        </div>
+      </div>
+    </header>
+
+    <main id="top">
+      <!-- =======================================================
+           01. MONUMENTAL SWISS HERO
+           ======================================================= -->
+      <section class="hero">
+        <div class="wrap">
+          <div class="hero-meta-bar">
+            <span class="meta-pill">
+              <span class="pulse-dot" aria-hidden="true"></span>
+              VANSYC ANDROID • v14.0.1
+            </span>
+            <span>MINSDK 24 — ANDROID 7.0 HINGGA 16+</span>
+            <span>OPEN SOURCE GPL-3.0 • INDONESIA</span>
+          </div>
+
+          <div class="hero-title-block">
+            <p class="hero-kicker">00 / SWISS PRECISION AUDIO CLIENT</p>
+            <h1 class="hero-display">
+              VANSYC<br />
+              <span class="outline-word">SOUND</span> STUDIO.
+            </h1>
+          </div>
+
+          <div class="hero-grid">
+            <div class="hero-copy-col">
+              <p class="hero-lead">
+                Pemutar musik Android berarsitektur <strong>Optical Liquid Glass</strong> dengan
+                <strong>Posterr 3.0 Live Photo</strong>, lirik sinkron presisi, dan
+                <strong>Universal Vansyc Island</strong> yang ringan di semua perangkat.
+              </p>
+
+              <p class="hero-body">
+                Dibangun di atas fondasi open-source Metrolist (GPL-3.0) dan dirancang ulang secara
+                menyeluruh oleh <strong>Fanndii (Leovan Studio)</strong> — tanpa iklan, tanpa bloat,
+                60 FPS bahkan di Android 10–11.
+              </p>
+
+              <div class="hero-cta-row">
+                <a
+                  href="#download"
+                  class="btn btn-primary"
+                  aria-label="Unduh Aplikasi VANSYC APK"
+                >
+                  Download VANSYC APK ↓
+                </a>
+                <a
+                  href="https://whatsapp.com/channel/0029VbEFmPM6buMLQgdlie1J"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="btn btn-wa"
+                >
+                  <span class="wa-dot" aria-hidden="true"></span>
+                  Channel WhatsApp ↗
+                </a>
+              </div>
+
+              <div class="hero-stats" aria-label="Ringkasan Teknis VANSYC">
+                <div class="stat-cell">
+                  <div class="stat-num">API 24–37</div>
+                  <div class="stat-label">Android 7 – 16+</div>
+                </div>
+                <div class="stat-cell">
+                  <div class="stat-num">&lt;2 MB</div>
+                  <div class="stat-label">RAM Vansyc Island</div>
+                </div>
+                <div class="stat-cell">
+                  <div class="stat-num">3-LAYER</div>
+                  <div class="stat-label">ML Kit Live Posterr</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Interactive Device Showcase -->
+            <div class="device-stage" aria-label="Pratinjau Interaktif Aplikasi VANSYC">
+              <div class="device-stage-head">
+                <span>LIVE PREVIEW</span>
+                <div class="stage-tabs" role="tablist">
+                  <button
+                    type="button"
+                    class="stage-tab active"
+                    role="tab"
+                    aria-selected="true"
+                    data-stage-view="player"
+                  >
+                    Player
+                  </button>
+                  <button
+                    type="button"
+                    class="stage-tab"
+                    role="tab"
+                    aria-selected="false"
+                    data-stage-view="posterr"
+                  >
+                    Posterr
+                  </button>
+                  <button
+                    type="button"
+                    class="stage-tab"
+                    role="tab"
+                    aria-selected="false"
+                    data-stage-view="island"
+                  >
+                    Island
+                  </button>
+                </div>
+              </div>
+
+              <div class="device-canvas">
+                <div class="phone-frame" id="heroPhoneFrame">
+                  <!-- Dynamic Island / Notch -->
+                  <div class="phone-notch">
+                    <div class="island-mini">
+                      <div class="island-art" aria-hidden="true">
+                        <svg viewBox="0 0 108 108" width="16" height="16" fill="#FFFFFF">
+                          <path
+                            d="M23.03,34.70L40.69,34.72L41.44,34.78L42.77,35.07L43.66,35.37L44.78,35.91L45.81,36.58L46.97,37.55L47.76,38.37L48.73,39.63L56.93,54.25L57.02,54.28L66.95,38.07L67.86,37.01L68.97,36.11L69.86,35.59L70.90,35.16L71.72,34.92L72.83,34.75L85.00,34.73L63.49,70.65L63.06,71.32L62.66,71.68L62.07,71.94L61.55,71.87L61.03,71.55L60.65,71.10L49.54,50.61L49.08,49.96L48.64,49.55L48.19,49.32L47.67,49.17L47.56,49.28L47.55,50.17L47.53,64.49L47.39,65.53L47.09,66.64L46.66,67.68L45.97,68.87L45.08,69.98L44.40,70.65L42.85,71.79L41.88,72.31L40.99,72.68L38.99,73.20L36.98,73.30L36.02,73.21L34.98,72.99L33.87,72.60L33.12,72.23L32.31,71.71L31.66,71.17L30.80,70.21L29.95,68.72L29.66,67.91L29.48,67.09L29.40,65.68L29.57,64.34L29.88,63.30L30.21,62.56L31.10,61.08L32.26,59.82L33.64,58.77L35.28,57.95L37.06,57.42L38.76,57.22L40.32,57.27L41.81,57.59L43.29,58.17L44.92,59.10L44.98,59.00L44.74,58.41L44.05,57.22L42.51,55.21L24.89,36.80L23.00,34.81Z"
+                          />
+                        </svg>
+                      </div>
+                      <div class="island-meta">
+                        <div class="island-title">Midnight Stereo</div>
+                        <div class="island-sub">VANSYC ISLAND LIVE</div>
+                      </div>
+                      <div class="eq-bars" aria-hidden="true">
+                        <span></span><span></span><span></span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- View 1: Liquid Glass Player -->
+                  <div class="phone-view active" data-phone-view="player">
+                    <div class="vinyl-wrap">
+                      <div class="vinyl-disc" id="heroVinylDisc">
+                        <div class="vinyl-hole"></div>
+                      </div>
+                    </div>
+
+                    <div class="glass-player-card">
+                      <div class="player-track-title">Midnight Stereo</div>
+                      <div class="player-track-artist">VANSYC Session • Liquid Glass</div>
+                      <div class="player-lyric-line" id="heroLyricLine">
+                        Floating through the midnight glass
+                      </div>
+                      <div class="player-progress">
+                        <div class="player-progress-fill" id="heroProgressFill"></div>
+                      </div>
+                      <div class="player-controls">
+                        <span class="ctrl-btn" aria-hidden="true">⏮</span>
+                        <button
+                          type="button"
+                          class="ctrl-btn ctrl-btn-play"
+                          id="heroPlayToggle"
+                          aria-label="Pause demo"
+                        >
+                          II
+                        </button>
+                        <span class="ctrl-btn" aria-hidden="true">⏭</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- View 2: Posterr 3.0 Live Photo -->
+                  <div class="phone-view" data-phone-view="posterr">
+                    <div class="posterr-phone-scene">
+                      <span class="live-pill-tag">
+                        <span
+                          style="
+                            width: 6px;
+                            height: 6px;
+                            border-radius: 50%;
+                            background: #72acff;
+                            display: inline-block;
+                          "
+                        ></span>
+                        LIVE • 8S
+                      </span>
+
+                      <div class="floating-poster-card">
+                        <div
+                          style="
+                            font-family: var(--font-mono);
+                            font-size: 0.56rem;
+                            color: #72acff;
+                            letter-spacing: 0.1em;
+                          "
+                        >
+                          LAYER 2 • BEHIND SUBJECT
+                        </div>
+                        <div style="font-weight: 700; font-size: 0.85rem; margin-top: 4px">
+                          Good Life (Remix)
+                        </div>
+                        <div style="font-size: 0.68rem; color: #bfc7d5">Floating Liquid Glass</div>
+                      </div>
+
+                      <!-- Abstract Editorial Silhouette (Layer 3 Subject Cutout) -->
+                      <svg
+                        class="poster-subject-silhouette"
+                        viewBox="0 0 140 170"
+                        fill="none"
+                        aria-hidden="true"
+                      >
+                        <circle cx="70" cy="48" r="24" fill="#0B0D12" stroke="rgba(255,255,255,0.22)" />
+                        <path
+                          d="M22 168C24 118 42 94 70 94C98 94 116 118 118 168H22Z"
+                          fill="#0B0D12"
+                          stroke="rgba(255,255,255,0.22)"
+                        />
+                      </svg>
+
+                      <div class="poster-lyric-glass">
+                        <div
+                          style="
+                            font-family: var(--font-mono);
+                            font-size: 0.54rem;
+                            color: #72acff;
+                            letter-spacing: 0.12em;
+                          "
+                        >
+                          ● LIVE LYRICS
+                        </div>
+                        <div style="font-size: 0.74rem; font-weight: 700; margin-top: 2px">
+                          Every note floats slow and low
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- View 3: Universal Island -->
+                  <div class="phone-view" data-phone-view="island">
+                    <div class="island-hero-body">
+                      <span
+                        style="
+                          font-family: var(--font-mono);
+                          font-size: 0.65rem;
+                          color: #72acff;
+                          letter-spacing: 0.12em;
+                        "
+                      >
+                        WINDOWMANAGER OVERLAY
+                      </span>
+                      <div style="font-family: var(--font-grotesk); font-size: 1.05rem; font-weight: 700">
+                        Aktif di Atas Semua Aplikasi
+                      </div>
+                      <p style="margin: 0; font-size: 0.75rem; color: #a9b3c6; line-height: 1.5">
+                        Presisi mengikuti posisi kamera depan di Samsung, Xiaomi HyperOS, Oppo,
+                        Vivo, Pixel, hingga AOSP.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="device-stage-foot">
+                <span id="stageCaption">01 / Optical Liquid Glass Player + Vinyl Spin + Synced Lyrics</span>
+                <span>INTERACTIVE</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =======================================================
+           ARCHITECTURAL SPECIFICATION TICKER
+           ======================================================= -->
+      <div class="ticker-band" aria-hidden="true">
+        <div class="ticker-track">
+          <span class="ticker-item">OPTICAL LIQUID GLASS 3.2</span>
+          <span class="ticker-item">POSTERR 3.0 LIVE PHOTO (.JPG)</span>
+          <span class="ticker-item">ON-DEVICE ML KIT DEPTH</span>
+          <span class="ticker-item">UNIVERSAL VANSYC ISLAND</span>
+          <span class="ticker-item">SYNCHRONIZED LYRICS</span>
+          <span class="ticker-item">VINYL TURNTABLE MODE</span>
+          <span class="ticker-item">DEVELOPED BY FANNDII</span>
+          <span class="ticker-item">OPTICAL LIQUID GLASS 3.2</span>
+          <span class="ticker-item">POSTERR 3.0 LIVE PHOTO (.JPG)</span>
+          <span class="ticker-item">ON-DEVICE ML KIT DEPTH</span>
+          <span class="ticker-item">UNIVERSAL VANSYC ISLAND</span>
+          <span class="ticker-item">SYNCHRONIZED LYRICS</span>
+          <span class="ticker-item">VINYL TURNTABLE MODE</span>
+          <span class="ticker-item">DEVELOPED BY FANNDII</span>
+        </div>
+      </div>
+
+      <!-- =======================================================
+           01. CORE ARCHITECTURE / FEATURES MATRIX
+           ======================================================= -->
+      <section class="section" id="features">
+        <div class="wrap">
+          <div class="section-head reveal">
+            <div>
+              <div class="section-index">01 / ARSITEKTUR</div>
+            </div>
+            <div>
+              <h2 class="section-title">DIRANCANG PRESISI UNTUK PENGALAMAN MUSIK MURNI.</h2>
+              <p class="section-desc">
+                Setiap komponen VANSYC dibuat dengan hierarki visual tegas, animasi 60 FPS, dan
+                integrasi perangkat keras Android natif tanpa dependensi berat.
+              </p>
+            </div>
+          </div>
+
+          <div class="feature-matrix reveal">
+            <article class="feature-cell">
+              <div class="cell-top">
+                <span class="cell-num">01</span>
+                <span>UI ENGINE</span>
+              </div>
+              <div>
+                <h3 class="cell-title">Optical Liquid Glass 3.2</h3>
+                <p class="cell-text">
+                  Sistem material kaca lima lapis dengan refraksi aksen adaptif. Fallback otomatis
+                  di Android 10–11 menjaga layar tetap mulus 60 FPS tanpa blur berat.
+                </p>
+              </div>
+              <div class="cell-tag">COMPOSE M3 • ADAPTIVE BLUR</div>
+            </article>
+
+            <article class="feature-cell">
+              <div class="cell-top">
+                <span class="cell-num">02</span>
+                <span>CREATIVE STUDIO</span>
+              </div>
+              <div>
+                <h3 class="cell-title">Posterr 3.0 &amp; Live Photo</h3>
+                <p class="cell-text">
+                  Segmentasi subjek on-device (ML Kit) untuk menempatkan kartu musik melayang di
+                  belakang foto Anda. Ekspor ke Live Photo (.jpg Motion Photo), Story (.mp4), atau
+                  PNG.
+                </p>
+              </div>
+              <div class="cell-tag">ML KIT • MEDIACODEC • XMP MOTION</div>
+            </article>
+
+            <article class="feature-cell">
+              <div class="cell-top">
+                <span class="cell-num">03</span>
+                <span>LYRICS ENGINE</span>
+              </div>
+              <div>
+                <h3 class="cell-title">Lirik Sinkron &amp; Lyric Maker</h3>
+                <p class="cell-text">
+                  Auto-fetch lirik tersinkronisasi per baris &amp; per kata, opsi terjemahan,
+                  pengaturan ukuran tipografi, hingga studio kartu kutipan lirik siap bagikan.
+                </p>
+              </div>
+              <div class="cell-tag">LRC SYNC • TRANSLATION • CARD EXPORT</div>
+            </article>
+
+            <article class="feature-cell">
+              <div class="cell-top">
+                <span class="cell-num">04</span>
+                <span>SYSTEM OVERLAY</span>
+              </div>
+              <div>
+                <h3 class="cell-title">Universal Vansyc Island</h3>
+                <p class="cell-text">
+                  Pil pemutar musik mengambang berbasis WindowManager natif (&lt;2 MB RAM) yang
+                  bisa diatur posisinya mengikuti punch-hole kamera di semua merek HP Android.
+                </p>
+              </div>
+              <div class="cell-tag">SAMSUNG • HYPEROS • COLOROS • PIXEL</div>
+            </article>
+
+            <article class="feature-cell">
+              <div class="cell-top">
+                <span class="cell-num">05</span>
+                <span>PLAYBACK</span>
+              </div>
+              <div>
+                <h3 class="cell-title">Vinyl Spin &amp; Audio Engine</h3>
+                <p class="cell-text">
+                  Mode piringan hitam realistis dengan spektrum audio langsung, sleep timer,
+                  equalizer, pemutaran latar belakang, dan dukungan perpustakaan YouTube Music.
+                </p>
+              </div>
+              <div class="cell-tag">MEDIA3 EXOPLAYER • OPUS DECODER</div>
+            </article>
+
+            <article class="feature-cell">
+              <div class="cell-top">
+                <span class="cell-num">06</span>
+                <span>INTEGRITY</span>
+              </div>
+              <div>
+                <h3 class="cell-title">Privasi &amp; Open Source</h3>
+                <p class="cell-text">
+                  Tanpa izin penyimpanan luas (menggunakan Android Photo Picker), bebas pelacak
+                  iklan, dan menjaga penuh lisensi GPL-3.0 serta atribusi proyek Metrolist.
+                </p>
+              </div>
+              <div class="cell-tag">GPL-3.0 • SCOPED STORAGE • ZERO ADS</div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- =======================================================
+           02. INTERACTIVE POSTERR LIVE MOTION LAB
+           ======================================================= -->
+      <section class="section" id="posterr-live">
+        <div class="wrap">
+          <div class="section-head reveal">
+            <div>
+              <div class="section-index">02 / POSTERR LIVE</div>
+            </div>
+            <div>
+              <h2 class="section-title">LIVE POSTER YANG MELAYANG HALUS.</h2>
+              <p class="section-desc">
+                Coba langsung simulasi gerak kartu Liquid Glass dan panel cuplikan lirik dari fitur
+                terbaru VANSYC Posterr Live Photo — lengkap dengan potongan audio kustom 5–15 detik.
+              </p>
+            </div>
+          </div>
+
+          <div class="lab-grid reveal">
+            <div class="lab-preview">
+              <div class="lab-poster-frame">
+                <span class="live-pill-tag">
+                  <span
+                    style="
+                      width: 7px;
+                      height: 7px;
+                      border-radius: 50%;
+                      background: #72acff;
+                      display: inline-block;
+                    "
+                  ></span>
+                  <span id="labLiveBadge">LIVE • 8S</span>
+                </span>
+
+                <div class="lab-floating-card" id="labFloatingCard">
+                  <div class="lab-card-row">
+                    <div class="lab-album-art" aria-hidden="true">
+                      <svg viewBox="0 0 108 108" width="24" height="24" fill="#FFFFFF">
+                        <path
+                          d="M23.03,34.70L40.69,34.72L41.44,34.78L42.77,35.07L43.66,35.37L44.78,35.91L45.81,36.58L46.97,37.55L47.76,38.37L48.73,39.63L56.93,54.25L57.02,54.28L66.95,38.07L67.86,37.01L68.97,36.11L69.86,35.59L70.90,35.16L71.72,34.92L72.83,34.75L85.00,34.73L63.49,70.65L63.06,71.32L62.66,71.68L62.07,71.94L61.55,71.87L61.03,71.55L60.65,71.10L49.54,50.61L49.08,49.96L48.64,49.55L48.19,49.32L47.67,49.17L47.56,49.28L47.55,50.17L47.53,64.49L47.39,65.53L47.09,66.64L46.66,67.68L45.97,68.87L45.08,69.98L44.40,70.65L42.85,71.79L41.88,72.31L40.99,72.68L38.99,73.20L36.98,73.30L36.02,73.21L34.98,72.99L33.87,72.60L33.12,72.23L32.31,71.71L31.66,71.17L30.80,70.21L29.95,68.72L29.66,67.91L29.48,67.09L29.40,65.68L29.57,64.34L29.88,63.30L30.21,62.56L31.10,61.08L32.26,59.82L33.64,58.77L35.28,57.95L37.06,57.42L38.76,57.22L40.32,57.27L41.81,57.59L43.29,58.17L44.92,59.10L44.98,59.00L44.74,58.41L44.05,57.22L42.51,55.21L24.89,36.80L23.00,34.81Z"
+                        />
+                      </svg>
+                    </div>
+                    <div style="min-width: 0; flex: 1">
+                      <div style="font-weight: 700; font-size: 0.92rem">Liquid Stereo Session</div>
+                      <div style="font-size: 0.72rem; color: #bfc7d5">VANSYC Posterr 3.0</div>
+                      <div
+                        style="
+                          margin-top: 8px;
+                          height: 4px;
+                          border-radius: 99px;
+                          background: rgba(255, 255, 255, 0.2);
+                          overflow: hidden;
+                        "
+                      >
+                        <div
+                          id="labProgress"
+                          style="height: 100%; width: 35%; background: #3985ff; border-radius: 99px"
+                        ></div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="lab-lyric-widget" id="labLyricWidget">
+                  <div
+                    style="
+                      font-family: var(--font-mono);
+                      font-size: 0.56rem;
+                      letter-spacing: 0.14em;
+                      color: #72acff;
+                      margin-bottom: 4px;
+                    "
+                  >
+                    ● LIVE LYRICS
+                  </div>
+                  <div class="lab-lyric-muted" id="labLyricPrev">&nbsp;</div>
+                  <div class="lab-lyric-active" id="labLyricActive">
+                    Drifting through the midnight glow
+                  </div>
+                  <div class="lab-lyric-muted" id="labLyricNext">
+                    Every note floats slow and low
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="lab-controls">
+              <div>
+                <div class="control-group">
+                  <span class="control-label">01 / GAYA GERAK KARTU</span>
+                  <div class="chip-row">
+                    <button type="button" class="swiss-chip active" data-motion-preset="float">
+                      Soft Float
+                    </button>
+                    <button type="button" class="swiss-chip" data-motion-preset="orbit">
+                      Orbit Drift
+                    </button>
+                    <button type="button" class="swiss-chip" data-motion-preset="vinyl">
+                      Vinyl Breeze
+                    </button>
+                  </div>
+                </div>
+
+                <div class="control-group" style="margin-top: 24px">
+                  <span class="control-label">02 / DURASI KLIP MUSIK &amp; LOOP</span>
+                  <div class="chip-row">
+                    <button type="button" class="swiss-chip" data-clip-sec="5">5s</button>
+                    <button type="button" class="swiss-chip active" data-clip-sec="8">8s</button>
+                    <button type="button" class="swiss-chip" data-clip-sec="10">10s</button>
+                    <button type="button" class="swiss-chip" data-clip-sec="12">12s</button>
+                    <button type="button" class="swiss-chip" data-clip-sec="15">15s</button>
+                  </div>
+                </div>
+
+                <div class="control-group" style="margin-top: 24px">
+                  <span class="control-label">03 / PANEL LIRIK LIQUID GLASS</span>
+                  <div class="chip-row">
+                    <button type="button" class="swiss-chip active" id="labLyricToggle">
+                      LYRIC PLAYER: ON
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div
+                style="
+                  padding-top: 20px;
+                  border-top: 1px solid var(--rule-soft);
+                  font-size: 0.88rem;
+                  color: var(--ink-muted);
+                "
+              >
+                Hasil ekspor tersimpan sebagai <strong>Android Motion Photo (.jpg)</strong> yang
+                langsung bergerak di Google Photos &amp; Galeri, atau <strong>Story Clip (.mp4)</strong>
+                siap unggah ke Instagram Story, WhatsApp Status, dan TikTok.
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =======================================================
+           03. TECHNICAL SPECS & DOWNLOAD CENTER
+           ======================================================= -->
+      <section class="section" id="download">
+        <div class="wrap">
+          <div class="section-head reveal">
+            <div>
+              <div class="section-index">03 / UNDUH &amp; SPESIFIKASI</div>
+            </div>
+            <div>
+              <h2 class="section-title">PASANG VANSYC DI ANDROID ANDA.</h2>
+              <p class="section-desc">
+                Kompatibel penuh mulai Android 7.0 (API 24) hingga Android 16+ (API 37). Pilih
+                unduhan rilis terbaru atau pantau build terbaru langsung dari Channel WhatsApp resmi.
+              </p>
+            </div>
+          </div>
+
+          <div class="download-layout reveal">
+            <table class="spec-table" aria-label="Spesifikasi Teknis VANSYC">
+              <tbody>
+                <tr>
+                  <th>Versi Aplikasi</th>
+                  <td><span id="releaseVersion">v14.0.1</span> (VANSYC 3.2)</td>
+                </tr>
+                <tr>
+                  <th>Kompatibilitas OS</th>
+                  <td>Android 7.0 – Android 16+ (minSdk 24 / targetSdk 37)</td>
+                </tr>
+                <tr>
+                  <th>UI Framework</th>
+                  <td>Jetpack Compose + Material 3 + Optical Liquid Glass</td>
+                </tr>
+                <tr>
+                  <th>Mesin Poster</th>
+                  <td>ML Kit Subject Segmentation (On-Device) + MediaCodec H.264/AAC</td>
+                </tr>
+                <tr>
+                  <th>Format Ekspor</th>
+                  <td>Motion Photo Live (.jpg), Story Clip (.mp4), High-Res PNG</td>
+                </tr>
+                <tr>
+                  <th>Vansyc Island</th>
+                  <td>Native WindowManager Overlay (&lt;2 MB RAM, semua merek HP)</td>
+                </tr>
+                <tr>
+                  <th>Lisensi</th>
+                  <td>GNU General Public License v3.0 (GPL-3.0)</td>
+                </tr>
+              </tbody>
+            </table>
+
+            <div class="download-box">
+              <div class="release-badge-row">
+                <span class="release-tag">ANDROID APK</span>
+                <span id="releaseMeta">v14.0.1 • Android 7.0 – 16+ • Gratis &amp; Open Source</span>
+              </div>
+
+              <h3 class="download-title">DOWNLOAD VANSYC TERBARU</h3>
+              <p style="margin: 0; color: var(--ink-muted); font-size: 0.92rem">
+                Tombol di bawah otomatis mengarah ke rilis APK terbaru di repositori resmi VANSYC.
+                Gabung Channel WhatsApp Fanndii untuk notifikasi update &amp; rilis cepat.
+              </p>
+
+              <div class="download-actions">
+                <a
+                  href="https://github.com/vannn626-afk/vansyc-v2/releases"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-apk-download
+                  class="btn btn-primary"
+                >
+                  Download APK Terbaru (GitHub Releases) ↓
+                </a>
+                <a
+                  id="actionsBuildLink"
+                  href="https://github.com/vannn626-afk/vansyc-v2/actions/workflows/build-vansyc-apk.yml"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="btn btn-outline"
+                >
+                  Ambil Build APK Terbaru (GitHub Actions) ↗
+                </a>
+                <a
+                  href="https://whatsapp.com/channel/0029VbEFmPM6buMLQgdlie1J"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="btn btn-wa"
+                >
+                  <span class="wa-dot" aria-hidden="true"></span>
+                  Update APK via Channel WhatsApp ↗
+                </a>
+              </div>
+
+              <div class="install-steps">
+                <div class="install-step">
+                  <strong>STEP 01</strong>
+                  Unduh berkas APK VANSYC terbaru ke perangkat Android.
+                </div>
+                <div class="install-step">
+                  <strong>STEP 02</strong>
+                  Buka APK lalu izinkan pemasangan dari sumber browser Anda.
+                </div>
+                <div class="install-step">
+                  <strong>STEP 03</strong>
+                  Jalankan VANSYC, atur Vansyc Island, dan mulai dengarkan.
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =======================================================
+           04. DEVELOPER IDENTITY — FANNDII (LEOVAN STUDIO)
+           ======================================================= -->
+      <section class="section" id="developer">
+        <div class="wrap">
+          <div class="section-head reveal">
+            <div>
+              <div class="section-index">04 / IDENTITAS DEVELOPER</div>
+            </div>
+            <div>
+              <h2 class="section-title">DI BALIK VANSYC &amp; LEOVAN STUDIO.</h2>
+            </div>
+          </div>
+
+          <div class="dev-card reveal">
+            <div class="dev-monogram-panel">
+              <div class="dev-role-tag">CREATOR &amp; LEAD DEVELOPER</div>
+              <div>
+                <h3 class="dev-name-huge">FANNDII</h3>
+                <div class="dev-studio-line">Mhmmd Sofandi • Leovan Studio</div>
+              </div>
+              <div
+                style="
+                  font-family: var(--font-mono);
+                  font-size: 0.72rem;
+                  letter-spacing: 0.1em;
+                  opacity: 0.72;
+                "
+              >
+                JAWA BARAT, INDONESIA • INDEPENDENT ANDROID BUILDER
+              </div>
+            </div>
+
+            <div class="dev-info-panel">
+              <p class="dev-quote">
+                “VANSYC dibangun untuk membuktikan bahwa aplikasi musik Android bisa terasa seperti
+                instrumen desain kelas studio — bersih, cepat, ekspresif, dan tetap terbuka untuk
+                semua orang.”
+              </p>
+
+              <div class="dev-meta-grid">
+                <div>
+                  <div class="dev-meta-label">Nama Developer</div>
+                  <div class="dev-meta-val">Fanndii (Mhmmd Sofandi)</div>
+                </div>
+                <div>
+                  <div class="dev-meta-label">Studio</div>
+                  <div class="dev-meta-val">Leovan Studio</div>
+                </div>
+                <div>
+                  <div class="dev-meta-label">Fokus Karya</div>
+                  <div class="dev-meta-val">Android, Kotlin, Jetpack Compose, UI Systems</div>
+                </div>
+                <div>
+                  <div class="dev-meta-label">Saluran Resmi</div>
+                  <div class="dev-meta-val">Channel WhatsApp VANSYC / Fanndii</div>
+                </div>
+              </div>
+
+              <div class="dev-links">
+                <a
+                  href="https://whatsapp.com/channel/0029VbEFmPM6buMLQgdlie1J"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="btn btn-wa"
+                >
+                  <span class="wa-dot" aria-hidden="true"></span>
+                  Ikuti Channel WhatsApp Fanndii ↗
+                </a>
+                <a
+                  href="https://github.com/vannn626-afk/vansyc-v2"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="btn btn-ink"
+                >
+                  Source Code GitHub ↗
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- =======================================================
+         ARCHITECTURAL FOOTER COLOPHON
+         ======================================================= -->
+    <footer class="footer">
+      <div class="wrap">
+        <div class="footer-grid">
+          <div>
+            <strong>VANSYC</strong> — Crafted by <strong>Fanndii (Leovan Studio)</strong>. Based
+            on open-source Metrolist (GPL-3.0).
+          </div>
+          <div class="footer-links">
+            <a href="#features">Fitur</a>
+            <a href="#posterr-live">Posterr Live</a>
+            <a href="#download">Download APK</a>
+            <a
+              href="https://whatsapp.com/channel/0029VbEFmPM6buMLQgdlie1J"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              WhatsApp Channel
+            </a>
+            <a
+              href="https://github.com/vannn626-afk/vansyc-v2"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              GitHub
+            </a>
+          </div>
+        </div>
+      </div>
+    </footer>
+
+    <script src="./app.js" defer></script>
+  </body>
+</html>

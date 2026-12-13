@@ -1,0 +1,1500 @@
+/*
+ * VANSYC — International Typographic Style (Swiss Modernism) Design System
+ * Craft by Leovan Studio (Fanndii)
+ * Zero AI slop: strict 12-column mathematical grid, crisp 1px architectural hairlines,
+ * monumental geometric display typography, single cobalt signal accent.
+ */
+
+:root {
+  --bg: #f4f3ee;
+  --bg-elevated: #ffffff;
+  --bg-subtle: #ebe9e1;
+  --ink: #0b0c0e;
+  --ink-muted: #4b4f58;
+  --ink-faint: #787d88;
+  --rule: #0b0c0e;
+  --rule-soft: rgba(11, 12, 14, 0.16);
+  --accent: #1d5eff;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(29, 94, 255, 0.08);
+  --wa-green: #128c4b;
+  --glass-bg: rgba(14, 17, 24, 0.72);
+  --glass-border: rgba(255, 255, 255, 0.24);
+
+  --font-display: "Syne", "Space Grotesk", sans-serif;
+  --font-grotesk: "Space Grotesk", "Plus Jakarta Sans", sans-serif;
+  --font-body: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  --max-w: 1380px;
+  --pad-x: clamp(18px, 3.2vw, 48px);
+  --ease-swiss: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-theme="obsidian"] {
+  --bg: #090a0d;
+  --bg-elevated: #111319;
+  --bg-subtle: #151821;
+  --ink: #f4f3ee;
+  --ink-muted: #b0b6c2;
+  --ink-faint: #727988;
+  --rule: #f4f3ee;
+  --rule-soft: rgba(244, 243, 238, 0.16);
+  --accent: #3985ff;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(57, 133, 255, 0.14);
+  --wa-green: #25d366;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  background: var(--bg);
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.55;
+  overflow-x: hidden;
+  transition: background-color 0.28s var(--ease-swiss), color 0.28s var(--ease-swiss);
+}
+
+/* Subtle architectural drafting grid background */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background-image: linear-gradient(to right, var(--rule-soft) 1px, transparent 1px);
+  background-size: calc(100% / 6) 100%;
+  opacity: 0.22;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+}
+
+.wrap {
+  position: relative;
+  z-index: 1;
+  max-width: var(--max-w);
+  margin: 0 auto;
+  padding-inline: var(--pad-x);
+}
+
+/* =========================================================
+   00. SWISS TOP BAR / INDEX NAVIGATION
+   ========================================================= */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-bottom: 1.5px solid var(--rule);
+}
+
+.topbar-inner {
+  max-width: var(--max-w);
+  margin: 0 auto;
+  padding: 0 var(--pad-x);
+  min-height: 68px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.brand-lockup {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 1.15rem;
+  letter-spacing: 0.08em;
+}
+
+.brand-mark {
+  width: 34px;
+  height: 34px;
+  background: var(--ink);
+  color: var(--bg);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  transition: background-color 0.2s var(--ease-swiss);
+}
+
+.brand-lockup:hover .brand-mark {
+  background: var(--accent);
+}
+
+.brand-sub {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  color: var(--ink-faint);
+  border-left: 1px solid var(--rule-soft);
+  padding-left: 12px;
+  text-transform: uppercase;
+}
+
+.nav-links {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+
+.nav-links a {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 500;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  position: relative;
+  padding: 6px 0;
+  transition: color 0.2s var(--ease-swiss);
+}
+
+.nav-links a::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1.5px;
+  background: var(--accent);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.25s var(--ease-swiss);
+}
+
+.nav-links a:hover {
+  color: var(--ink);
+}
+
+.nav-links a:hover::after {
+  transform: scaleX(1);
+}
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.theme-switch {
+  border: 1px solid var(--rule-soft);
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 9px 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  transition: border-color 0.2s, background-color 0.2s;
+}
+
+.theme-switch:hover {
+  border-color: var(--rule);
+  background: var(--bg-subtle);
+}
+
+.theme-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+/* =========================================================
+   BUTTONS — SWISS ARCHITECTURAL PRECISION
+   ========================================================= */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-family: var(--font-grotesk);
+  font-weight: 700;
+  font-size: 0.86rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 15px 24px;
+  border: 1.5px solid var(--rule);
+  transition: transform 0.18s var(--ease-swiss), background-color 0.2s, color 0.2s, border-color 0.2s;
+  white-space: nowrap;
+}
+
+.btn:active {
+  transform: translateY(1px);
+}
+
+.btn-sm {
+  padding: 9px 16px;
+  font-size: 0.74rem;
+}
+
+.btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.btn-primary:hover {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--bg);
+}
+
+.btn-ink {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--bg);
+}
+
+.btn-ink:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.btn-outline {
+  background: transparent;
+  color: var(--ink);
+}
+
+.btn-outline:hover {
+  background: var(--ink);
+  color: var(--bg);
+}
+
+.btn-wa {
+  background: transparent;
+  border-color: var(--rule);
+  color: var(--ink);
+}
+
+.btn-wa .wa-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--wa-green);
+}
+
+.btn-wa:hover {
+  background: var(--wa-green);
+  border-color: var(--wa-green);
+  color: #ffffff;
+}
+
+.btn-wa:hover .wa-dot {
+  background: #ffffff;
+}
+
+/* =========================================================
+   01. MONUMENTAL SWISS HERO
+   ========================================================= */
+.hero {
+  border-bottom: 1.5px solid var(--rule);
+  padding-top: clamp(28px, 4vw, 56px);
+  padding-bottom: clamp(44px, 6vw, 84px);
+}
+
+.hero-meta-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--rule-soft);
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.meta-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.pulse-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 4px var(--accent-soft);
+}
+
+.hero-title-block {
+  padding: clamp(22px, 3vw, 40px) 0 clamp(26px, 3.6vw, 44px);
+  border-bottom: 1px solid var(--rule-soft);
+}
+
+.hero-kicker {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin: 0 0 12px;
+}
+
+.hero-display {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: clamp(3.3rem, 10.6vw, 9.4rem);
+  line-height: 0.89;
+  letter-spacing: -0.045em;
+  text-transform: uppercase;
+}
+
+.hero-display .outline-word {
+  color: transparent;
+  -webkit-text-stroke: 1.8px var(--ink);
+}
+
+.hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  gap: clamp(28px, 4vw, 56px);
+  padding-top: clamp(26px, 3.8vw, 44px);
+  align-items: start;
+}
+
+.hero-copy-col {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.hero-lead {
+  margin: 0;
+  font-family: var(--font-grotesk);
+  font-size: clamp(1.22rem, 2.2vw, 1.72rem);
+  font-weight: 500;
+  line-height: 1.32;
+  letter-spacing: -0.02em;
+  max-width: 34ch;
+}
+
+.hero-body {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: 0.98rem;
+  max-width: 52ch;
+}
+
+.hero-cta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.hero-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-top: 1.5px solid var(--rule);
+  border-bottom: 1px solid var(--rule-soft);
+}
+
+.stat-cell {
+  padding: 18px 14px 18px 0;
+  border-right: 1px solid var(--rule-soft);
+}
+
+.stat-cell:not(:first-child) {
+  padding-left: 16px;
+}
+
+.stat-cell:last-child {
+  border-right: none;
+}
+
+.stat-num {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: clamp(1.35rem, 2.3vw, 1.85rem);
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+
+.stat-label {
+  margin-top: 6px;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+/* =========================================================
+   INTERACTIVE SWISS DEVICE INSTRUMENT (HERO RIGHT)
+   ========================================================= */
+.device-stage {
+  border: 1.5px solid var(--rule);
+  background: var(--bg-elevated);
+  display: flex;
+  flex-direction: column;
+}
+
+.device-stage-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--rule-soft);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.stage-tabs {
+  display: flex;
+  gap: 4px;
+}
+
+.stage-tab {
+  border: 1px solid var(--rule-soft);
+  background: transparent;
+  color: var(--ink-muted);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 6px 10px;
+  transition: background-color 0.2s, color 0.2s, border-color 0.2s;
+}
+
+.stage-tab.active {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--bg);
+}
+
+.device-canvas {
+  position: relative;
+  padding: 28px 20px;
+  background: radial-gradient(circle at 80% 15%, rgba(29, 94, 255, 0.22), transparent 52%),
+    #08090c;
+  color: #ffffff;
+  min-height: 430px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+
+/* Precision Swiss phone frame */
+.phone-frame {
+  position: relative;
+  width: min(100%, 288px);
+  aspect-ratio: 9 / 17.6;
+  border-radius: 34px;
+  border: 1.5px solid rgba(255, 255, 255, 0.24);
+  background: linear-gradient(160deg, #131826 0%, #08090c 60%, #0c1220 100%);
+  box-shadow: 0 28px 64px rgba(0, 0, 0, 0.58);
+  padding: 16px 15px 18px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+}
+
+.phone-notch {
+  align-self: center;
+  height: 22px;
+  min-width: 96px;
+  border-radius: 999px;
+  background: #000000;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 10px;
+  transition: all 0.45s var(--ease-swiss);
+  z-index: 5;
+}
+
+.phone-frame.mode-island .phone-notch {
+  min-width: 236px;
+  height: 46px;
+  border-radius: 24px;
+  border-color: rgba(114, 172, 255, 0.55);
+  box-shadow: 0 12px 28px rgba(29, 94, 255, 0.32);
+  padding: 0 14px;
+  justify-content: space-between;
+}
+
+.island-mini {
+  display: none;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.phone-frame.mode-island .island-mini {
+  display: flex;
+}
+
+.island-art {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #3985ff, #0b1938);
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+}
+
+.island-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.island-title {
+  font-size: 0.7rem;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.island-sub {
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+  color: #72acff;
+}
+
+.eq-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 14px;
+}
+
+.eq-bars span {
+  width: 2.5px;
+  background: #72acff;
+  border-radius: 2px;
+  animation: eqPulse 1s ease-in-out infinite alternate;
+}
+
+.eq-bars span:nth-child(2) {
+  animation-delay: 0.2s;
+}
+.eq-bars span:nth-child(3) {
+  animation-delay: 0.45s;
+}
+
+@keyframes eqPulse {
+  from { height: 4px; }
+  to { height: 14px; }
+}
+
+.phone-view {
+  display: none;
+  flex: 1;
+  flex-direction: column;
+  justify-content: space-between;
+  padding-top: 14px;
+}
+
+.phone-view.active {
+  display: flex;
+}
+
+/* View 1: Liquid Glass Player */
+.vinyl-wrap {
+  position: relative;
+  width: 162px;
+  height: 162px;
+  margin: 4px auto;
+  display: grid;
+  place-items: center;
+}
+
+.vinyl-disc {
+  width: 158px;
+  height: 158px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at center, #3985ff 0 18%, #0c0e14 19% 23%, #171b24 24% 48%, #0d1018 49% 68%, #1d2330 69% 71%, #0a0c10 72% 100%);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.65);
+  display: grid;
+  place-items: center;
+  animation: spinVinyl 12s linear infinite;
+}
+
+.vinyl-disc.paused {
+  animation-play-state: paused;
+}
+
+@keyframes spinVinyl {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.vinyl-hole {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #08090c;
+  border: 2px solid rgba(255, 255, 255, 0.4);
+}
+
+.glass-player-card {
+  border-radius: 20px;
+  padding: 12px 14px;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.13), rgba(14, 17, 25, 0.82));
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  backdrop-filter: blur(12px);
+}
+
+.player-track-title {
+  font-family: var(--font-grotesk);
+  font-weight: 700;
+  font-size: 0.92rem;
+  letter-spacing: -0.01em;
+}
+
+.player-track-artist {
+  font-size: 0.72rem;
+  color: #a9b3c6;
+  margin-top: 2px;
+}
+
+.player-lyric-line {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(57, 133, 255, 0.14);
+  border: 1px solid rgba(114, 172, 255, 0.32);
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #ffffff;
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+}
+
+.player-progress {
+  margin-top: 10px;
+  height: 4px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.18);
+  overflow: hidden;
+}
+
+.player-progress-fill {
+  height: 100%;
+  width: 58%;
+  background: #3985ff;
+  border-radius: 99px;
+  transition: width 0.35s linear;
+}
+
+.player-controls {
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.ctrl-btn {
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 0.72rem;
+}
+
+.ctrl-btn-play {
+  width: 42px;
+  height: 42px;
+  background: #ffffff;
+  color: #08090c;
+  border-color: #ffffff;
+  font-weight: 800;
+}
+
+/* View 2: Posterr Live Photo inside Phone */
+.posterr-phone-scene {
+  position: relative;
+  flex: 1;
+  border-radius: 22px;
+  margin-top: 8px;
+  background:
+    radial-gradient(circle at 25% 20%, rgba(57, 133, 255, 0.45), transparent 55%),
+    linear-gradient(180deg, #1b2438 0%, #0d1018 65%, #07080b 100%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 12px;
+}
+
+.live-pill-tag {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 99px;
+  background: rgba(8, 9, 12, 0.65);
+  border: 1px solid rgba(114, 172, 255, 0.45);
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  z-index: 4;
+}
+
+.floating-poster-card {
+  position: relative;
+  z-index: 2;
+  width: 82%;
+  margin: 8px auto 0;
+  padding: 12px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.19), rgba(20, 26, 40, 0.76));
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 18px 34px rgba(0, 0, 0, 0.48);
+  animation: gentleFloat 5.2s ease-in-out infinite;
+}
+
+@keyframes gentleFloat {
+  0%, 100% { transform: translateY(0px) rotate(-3deg); }
+  50% { transform: translateY(-9px) rotate(1.5deg); }
+}
+
+.poster-subject-silhouette {
+  position: absolute;
+  left: 50%;
+  bottom: 42px;
+  transform: translateX(-50%);
+  width: 130px;
+  height: 155px;
+  z-index: 3;
+  pointer-events: none;
+  opacity: 0.92;
+}
+
+.poster-lyric-glass {
+  position: relative;
+  z-index: 4;
+  border-radius: 16px;
+  padding: 10px 12px;
+  background: rgba(10, 12, 18, 0.8);
+  border: 1px solid rgba(114, 172, 255, 0.45);
+  backdrop-filter: blur(10px);
+}
+
+/* View 3: Island Focus */
+.island-hero-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  padding: 12px;
+}
+
+.device-stage-foot {
+  padding: 12px 16px;
+  border-top: 1px solid var(--rule-soft);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--ink-faint);
+}
+
+/* =========================================================
+   ARCHITECTURAL MARQUEE BAND
+   ========================================================= */
+.ticker-band {
+  border-bottom: 1.5px solid var(--rule);
+  background: var(--ink);
+  color: var(--bg);
+  overflow: hidden;
+  padding: 13px 0;
+}
+
+.ticker-track {
+  display: flex;
+  width: max-content;
+  gap: 36px;
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  animation: tickerScroll 28s linear infinite;
+}
+
+.ticker-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 36px;
+}
+
+.ticker-item::after {
+  content: "+";
+  color: var(--accent);
+  font-weight: 700;
+}
+
+@keyframes tickerScroll {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+
+/* =========================================================
+   SECTION HEADERS (SWISS INDEX SYSTEM)
+   ========================================================= */
+.section {
+  padding: clamp(56px, 7.5vw, 108px) 0;
+  border-bottom: 1.5px solid var(--rule);
+}
+
+.section-head {
+  display: grid;
+  grid-template-columns: minmax(0, 0.35fr) minmax(0, 0.65fr);
+  gap: 24px;
+  align-items: end;
+  margin-bottom: clamp(32px, 4.5vw, 56px);
+}
+
+.section-index {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--accent);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.section-index::before {
+  content: "";
+  width: 28px;
+  height: 1.5px;
+  background: var(--accent);
+}
+
+.section-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: clamp(2rem, 4.8vw, 3.8rem);
+  line-height: 0.98;
+  letter-spacing: -0.035em;
+  text-transform: uppercase;
+}
+
+.section-desc {
+  margin: 14px 0 0;
+  color: var(--ink-muted);
+  max-width: 56ch;
+  font-size: 0.98rem;
+}
+
+/* =========================================================
+   02. 6-CELL SWISS FEATURE MATRIX
+   ========================================================= */
+.feature-matrix {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-top: 1.5px solid var(--rule);
+  border-left: 1.5px solid var(--rule);
+}
+
+.feature-cell {
+  border-right: 1.5px solid var(--rule);
+  border-bottom: 1.5px solid var(--rule);
+  padding: clamp(22px, 2.8vw, 34px);
+  background: var(--bg-elevated);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 24px;
+  min-height: 270px;
+  transition: background-color 0.25s var(--ease-swiss);
+}
+
+.feature-cell:hover {
+  background: var(--bg-subtle);
+}
+
+.cell-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.1em;
+  color: var(--ink-faint);
+}
+
+.cell-num {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.cell-title {
+  margin: 0 0 10px;
+  font-family: var(--font-grotesk);
+  font-weight: 700;
+  font-size: 1.32rem;
+  line-height: 1.18;
+  letter-spacing: -0.02em;
+}
+
+.cell-text {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: 0.92rem;
+}
+
+.cell-tag {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding-top: 14px;
+  border-top: 1px solid var(--rule-soft);
+  color: var(--ink-faint);
+}
+
+/* =========================================================
+   03. INTERACTIVE POSTERR LIVE LAB
+   ========================================================= */
+.lab-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  border: 1.5px solid var(--rule);
+  background: var(--bg-elevated);
+}
+
+.lab-preview {
+  position: relative;
+  min-height: 460px;
+  background:
+    radial-gradient(circle at 20% 18%, rgba(29, 94, 255, 0.42), transparent 55%),
+    radial-gradient(circle at 82% 85%, rgba(86, 182, 255, 0.22), transparent 45%),
+    #08090c;
+  color: #ffffff;
+  padding: 28px;
+  display: grid;
+  place-items: center;
+  border-right: 1.5px solid var(--rule);
+  overflow: hidden;
+}
+
+.lab-poster-frame {
+  position: relative;
+  width: min(100%, 310px);
+  aspect-ratio: 4 / 5;
+  border-radius: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: linear-gradient(170deg, #1b253c 0%, #0c0f17 62%, #07080c 100%);
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  box-shadow: 0 32px 70px rgba(0, 0, 0, 0.62);
+}
+
+.lab-floating-card {
+  position: relative;
+  z-index: 2;
+  padding: 15px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.18), rgba(14, 19, 30, 0.78));
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.45);
+  will-change: transform;
+}
+
+.lab-card-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.lab-album-art {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #3985ff, #0b1630);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.lab-lyric-widget {
+  position: relative;
+  z-index: 3;
+  border-radius: 16px;
+  padding: 12px 14px;
+  background: rgba(10, 12, 18, 0.84);
+  border: 1px solid rgba(114, 172, 255, 0.42);
+  transition: opacity 0.25s, transform 0.25s;
+}
+
+.lab-lyric-widget.hidden {
+  opacity: 0;
+  transform: translateY(10px);
+  pointer-events: none;
+}
+
+.lab-lyric-muted {
+  font-size: 0.72rem;
+  color: rgba(191, 199, 213, 0.56);
+}
+
+.lab-lyric-active {
+  font-family: var(--font-grotesk);
+  font-weight: 700;
+  font-size: 0.88rem;
+  color: #ffffff;
+  margin: 3px 0;
+}
+
+.lab-controls {
+  padding: clamp(24px, 3.2vw, 40px);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.control-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.control-label {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.swiss-chip {
+  border: 1px solid var(--rule-soft);
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 9px 14px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  transition: all 0.2s var(--ease-swiss);
+}
+
+.swiss-chip.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+.swiss-chip:hover:not(.active) {
+  border-color: var(--rule);
+}
+
+/* =========================================================
+   04. SPECS TABLE & DOWNLOAD HUB
+   ========================================================= */
+.download-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  gap: clamp(24px, 4vw, 48px);
+  align-items: start;
+}
+
+.spec-table {
+  width: 100%;
+  border-collapse: collapse;
+  border-top: 1.5px solid var(--rule);
+}
+
+.spec-table tr {
+  border-bottom: 1px solid var(--rule-soft);
+}
+
+.spec-table th,
+.spec-table td {
+  padding: 15px 8px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.spec-table th {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  width: 40%;
+}
+
+.spec-table td {
+  font-family: var(--font-grotesk);
+  font-weight: 500;
+  font-size: 0.95rem;
+}
+
+.download-box {
+  border: 1.5px solid var(--rule);
+  background: var(--bg-elevated);
+  padding: clamp(24px, 3.2vw, 38px);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.release-badge-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--rule-soft);
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+}
+
+.release-tag {
+  background: var(--accent);
+  color: #ffffff;
+  padding: 4px 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.download-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: clamp(1.6rem, 2.8vw, 2.3rem);
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  text-transform: uppercase;
+}
+
+.download-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.download-actions .btn {
+  width: 100%;
+}
+
+.install-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--rule-soft);
+}
+
+.install-step {
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+}
+
+.install-step strong {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--accent);
+  margin-bottom: 4px;
+}
+
+/* =========================================================
+   05. DEVELOPER IDENTITY — FANNDII (LEOVAN STUDIO)
+   ========================================================= */
+.dev-card {
+  display: grid;
+  grid-template-columns: minmax(0, 0.42fr) minmax(0, 0.58fr);
+  border: 1.5px solid var(--rule);
+  background: var(--bg-elevated);
+}
+
+.dev-monogram-panel {
+  background: var(--ink);
+  color: var(--bg);
+  padding: clamp(28px, 4vw, 48px);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 360px;
+  position: relative;
+  overflow: hidden;
+}
+
+.dev-monogram-panel::after {
+  content: "FN";
+  position: absolute;
+  right: -14px;
+  bottom: -36px;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 10.5rem;
+  line-height: 1;
+  color: rgba(255, 255, 255, 0.06);
+  pointer-events: none;
+}
+
+.dev-role-tag {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #72acff;
+}
+
+.dev-name-huge {
+  margin: 12px 0 6px;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: clamp(2.6rem, 5vw, 4.2rem);
+  line-height: 0.94;
+  letter-spacing: -0.04em;
+  text-transform: uppercase;
+}
+
+.dev-studio-line {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  opacity: 0.78;
+}
+
+.dev-info-panel {
+  padding: clamp(26px, 3.8vw, 48px);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 26px;
+}
+
+.dev-quote {
+  margin: 0;
+  font-family: var(--font-grotesk);
+  font-size: clamp(1.18rem, 2vw, 1.55rem);
+  font-weight: 500;
+  line-height: 1.38;
+  letter-spacing: -0.015em;
+}
+
+.dev-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  padding: 18px 0;
+  border-top: 1px solid var(--rule-soft);
+  border-bottom: 1px solid var(--rule-soft);
+}
+
+.dev-meta-label {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.dev-meta-val {
+  margin-top: 4px;
+  font-family: var(--font-grotesk);
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+
+.dev-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+/* =========================================================
+   FOOTER COLOPHON
+   ========================================================= */
+.footer {
+  padding: 36px 0 48px;
+}
+
+.footer-grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 18px;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  color: var(--ink-faint);
+}
+
+.footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+}
+
+.footer-links a:hover {
+  color: var(--accent);
+}
+
+/* =========================================================
+   REVEAL ANIMATION (SUBTLE ARCHITECTURAL)
+   ========================================================= */
+.reveal {
+  opacity: 0;
+  transform: translateY(16px);
+  transition: opacity 0.55s var(--ease-swiss), transform 0.55s var(--ease-swiss);
+}
+
+.reveal.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* =========================================================
+   RESPONSIVE BREAKPOINTS
+   ========================================================= */
+@media (max-width: 1024px) {
+  .nav-links {
+    display: none;
+  }
+
+  .hero-grid,
+  .lab-grid,
+  .download-layout,
+  .dev-card,
+  .section-head {
+    grid-template-columns: 1fr;
+  }
+
+  .lab-preview {
+    border-right: none;
+    border-bottom: 1.5px solid var(--rule);
+  }
+
+  .feature-matrix {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .brand-sub {
+    display: none;
+  }
+
+  .feature-matrix,
+  .install-steps,
+  .hero-stats {
+    grid-template-columns: 1fr;
+  }
+
+  .stat-cell {
+    border-right: none;
+    border-bottom: 1px solid var(--rule-soft);
+    padding: 14px 0 !important;
+  }
+
+  .stat-cell:last-child {
+    border-bottom: none;
+  }
+
+  .dev-meta-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -8,6 +8,7 @@ package com.metrolist.android.posterr
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
+import android.media.MediaPlayer
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -102,12 +103,16 @@ import com.metrolist.android.ui.vansyc.vansycFilterChipColors
 import com.metrolist.android.ui.vansyc.vansycRoleGlass
 import com.metrolist.android.ui.vansyc.vansycSurfaceGlass
 import com.metrolist.android.ui.vansyc.vansycTextFieldColors
+import com.metrolist.shared.api.lyrics.LyricsUtils
 import com.metrolist.shared.db.MusicDatabase
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.posterr_saved_gallery
 import com.metrolist.shared.generated.resources.posterr_segmentation_failed
 import com.metrolist.shared.ui.icons.MetrolistIcons
+import com.metrolist.shared.viewmodels.PlayerViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
@@ -116,6 +121,7 @@ import kotlin.math.roundToInt
 
 private enum class PosterrEditMode(val label: String) {
     CARDS("Cards"),
+    LIVE("Live Photo"),
     MASK("Depth Mask"),
     CANVAS("Canvas"),
 }
@@ -126,10 +132,19 @@ private data class PosterrTemplatePreset(
     val subtitle: String,
     val aspectRatio: PosterrAspectRatio,
     val cardStyle: PosterrCardStyle,
+    val enableLiveMode: Boolean = false,
 )
 
 private val POSTERR_TEMPLATES =
     listOf(
+        PosterrTemplatePreset(
+            id = "live_motion_glass",
+            title = "Live Motion Glass",
+            subtitle = "Floating Liquid Glass cards, lyric player & custom music clip",
+            aspectRatio = PosterrAspectRatio.STORY_9_16,
+            cardStyle = PosterrCardStyle.LIQUID_GLASS,
+            enableLiveMode = true,
+        ),
         PosterrTemplatePreset(
             id = "story_glass",
             title = "9:16 Depth Story",
@@ -204,9 +219,24 @@ fun VansycPosterrScreen(
     val softAccent = studio.accentPreset.softColor
 
     val database: MusicDatabase = koinInject()
+    val playerViewModel: PlayerViewModel = koinInject()
+    val playerUiState by playerViewModel.uiState.collectAsState()
     val playerConnection = LocalPlayerConnection.current
     val currentPlayingSong = playerConnection?.currentSong?.collectAsState()?.value
     val queueSongs = playerConnection?.queueSongs?.collectAsState()?.value.orEmpty()
+
+    val playingLyricLines =
+        remember(playerUiState.lyrics, playerUiState.rawLyrics) {
+            val raw =
+                LyricsUtils
+                    .toPlainText(playerUiState.lyrics)
+                    .ifBlank { playerUiState.rawLyrics.orEmpty() }
+            raw
+                .lines()
+                .map { line -> line.replace(Regex("\\[\\d{1,2}:\\d{2}(?:\\.\\d{1,3})?\\]"), "").trim() }
+                .filter { it.isNotBlank() }
+                .take(10)
+        }
 
     val engine = remember(context) { PosterrSegmentationEngine(context) }
     DisposableEffect(engine) { onDispose { engine.close() } }
@@ -241,6 +271,12 @@ fun VansycPosterrScreen(
     var maskThreshold by remember { mutableFloatStateOf(0.50f) }
 
     var tuning by remember { mutableStateOf(PosterrBackgroundTuning()) }
+    var liveConfig by remember { mutableStateOf(PosterrLiveConfig()) }
+    var isLivePreviewPlaying by remember { mutableStateOf(true) }
+    var isAudioPreviewPlaying by remember { mutableStateOf(false) }
+    var showLiveExportSheet by remember { mutableStateOf(false) }
+    var liveExportProgress by remember { mutableFloatStateOf(0f) }
+    var liveExportStatus by remember { mutableStateOf("") }
     var showMusicPicker by remember { mutableStateOf(false) }
     var replacingCardIndex by remember { mutableStateOf<Int?>(null) }
     var showAddTextDialog by remember { mutableStateOf(false) }
@@ -258,6 +294,7 @@ fun VansycPosterrScreen(
     val segFailedMessage = stringResource(Res.string.posterr_segmentation_failed)
 
     BackHandler(enabled = originalPhoto != null) {
+        isAudioPreviewPlaying = false
         originalPhoto = null
         foregroundCutout = null
         alphaMask = null
@@ -344,30 +381,147 @@ fun VansycPosterrScreen(
         }
     }
 
-    // Re-render live 3-layer composite preview whenever layers change
-    LaunchedEffect(originalPhoto, foregroundCutout, cards, textOverlays, tuning, maskRevision) {
+    // Re-render live 3-layer composite preview (static or smooth floating motion loop)
+    LaunchedEffect(
+        originalPhoto,
+        foregroundCutout,
+        cards,
+        textOverlays,
+        tuning,
+        maskRevision,
+        liveConfig,
+        isLivePreviewPlaying,
+        editMode,
+    ) {
         val photo = originalPhoto ?: return@LaunchedEffect
-        compositePreview =
-            withContext(Dispatchers.Default) {
-                val (prevW, prevH) =
-                    PosterrCompositor.resolveOutputDimensions(
-                        photoWidth = photo.width,
-                        photoHeight = photo.height,
-                        aspectRatio = tuning.aspectRatio,
-                        maxEdge = 960,
+        val liveActive = liveConfig.enabled && editMode != PosterrEditMode.MASK
+        if (!liveActive || !isLivePreviewPlaying) {
+            compositePreview =
+                withContext(Dispatchers.Default) {
+                    val (prevW, prevH) =
+                        PosterrCompositor.resolveOutputDimensions(
+                            photoWidth = photo.width,
+                            photoHeight = photo.height,
+                            aspectRatio = tuning.aspectRatio,
+                            maxEdge = 960,
+                        )
+                    PosterrCompositor.renderComposite(
+                        originalPhoto = photo,
+                        foregroundCutout = foregroundCutout,
+                        cards = cards,
+                        tuning = tuning,
+                        outputWidth = prevW,
+                        outputHeight = prevH,
+                        alphaMaskForOverlay = if (editMode == PosterrEditMode.MASK) alphaMask else null,
+                        textOverlays = textOverlays,
+                        animationTimeSec = if (liveConfig.enabled) 0f else null,
+                        liveConfig = if (liveConfig.enabled) liveConfig else null,
                     )
-                PosterrCompositor.renderComposite(
-                    originalPhoto = photo,
-                    foregroundCutout = foregroundCutout,
-                    cards = cards,
-                    tuning = tuning,
-                    outputWidth = prevW,
-                    outputHeight = prevH,
-                    alphaMaskForOverlay = if (editMode == PosterrEditMode.MASK) alphaMask else null,
-                    textOverlays = textOverlays,
-                )
-            }
+                }
+            return@LaunchedEffect
+        }
+
+        val durationSec = liveConfig.durationSec.coerceIn(4, 15).toFloat()
+        val startNanos = System.nanoTime()
+        while (isActive) {
+            val elapsedSec = ((System.nanoTime() - startNanos) / 1_000_000_000f) % durationSec
+            val frame =
+                withContext(Dispatchers.Default) {
+                    val (prevW, prevH) =
+                        PosterrCompositor.resolveOutputDimensions(
+                            photoWidth = photo.width,
+                            photoHeight = photo.height,
+                            aspectRatio = tuning.aspectRatio,
+                            maxEdge = 640,
+                        )
+                    PosterrCompositor.renderComposite(
+                        originalPhoto = photo,
+                        foregroundCutout = foregroundCutout,
+                        cards = cards,
+                        tuning = tuning,
+                        outputWidth = prevW,
+                        outputHeight = prevH,
+                        alphaMaskForOverlay = null,
+                        textOverlays = textOverlays,
+                        animationTimeSec = elapsedSec,
+                        liveConfig = liveConfig,
+                    )
+                }
+            compositePreview = frame
+            delay(55L)
+        }
     }
+
+    // Real trimmed audio clip preview using Android MediaPlayer
+    LaunchedEffect(
+        isAudioPreviewPlaying,
+        liveConfig.audioUri,
+        liveConfig.audioStartMs,
+        liveConfig.durationSec,
+        originalPhoto,
+    ) {
+        val uri = liveConfig.audioUri
+        if (!isAudioPreviewPlaying || uri == null || originalPhoto == null) return@LaunchedEffect
+        val startMs = liveConfig.audioStartMs.coerceAtLeast(0L)
+        val endMs = startMs + liveConfig.durationSec.coerceIn(4, 15) * 1000L
+        var mediaPlayer: MediaPlayer? = null
+        try {
+            val prepared =
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        MediaPlayer().apply {
+                            setDataSource(context, uri)
+                            prepare()
+                            val safeStart = startMs.coerceAtMost(duration.toLong().coerceAtLeast(0L))
+                            seekTo(safeStart.toInt())
+                            start()
+                        }
+                    }.getOrNull()
+                }
+            if (prepared == null) {
+                isAudioPreviewPlaying = false
+                Toast.makeText(context, "Unable to preview this audio file.", Toast.LENGTH_SHORT).show()
+                return@LaunchedEffect
+            }
+            mediaPlayer = prepared
+            while (isActive && isAudioPreviewPlaying) {
+                delay(120L)
+                val pos = runCatching { prepared.currentPosition.toLong() }.getOrDefault(endMs)
+                if (!prepared.isPlaying || pos >= endMs) {
+                    runCatching {
+                        prepared.seekTo(startMs.toInt())
+                        if (!prepared.isPlaying) prepared.start()
+                    }
+                }
+            }
+        } finally {
+            runCatching { mediaPlayer?.stop() }
+            runCatching { mediaPlayer?.release() }
+        }
+    }
+
+    val audioPicker =
+        rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+            if (uri == null) return@rememberLauncherForActivityResult
+            scope.launch {
+                val (label, durationMs) =
+                    withContext(Dispatchers.IO) {
+                        val name = PosterrLiveEncoder.resolveAudioDisplayName(context, uri)
+                        val dur = PosterrLiveEncoder.probeAudioDurationMs(context, uri)
+                        name to dur
+                    }
+                isAudioPreviewPlaying = false
+                liveConfig =
+                    liveConfig.copy(
+                        enabled = true,
+                        audioUri = uri,
+                        audioLabel = label,
+                        audioDurationMs = durationMs,
+                        audioStartMs = 0L,
+                    )
+                Toast.makeText(context, "Audio added: $label", Toast.LENGTH_SHORT).show()
+            }
+        }
 
     val photoPicker =
         rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -413,6 +567,11 @@ fun VansycPosterrScreen(
     fun applyTemplateAndPick(template: PosterrTemplatePreset) {
         defaultCardStyle = template.cardStyle
         tuning = tuning.copy(aspectRatio = template.aspectRatio)
+        liveConfig = liveConfig.copy(enabled = template.enableLiveMode)
+        if (template.enableLiveMode) {
+            editMode = PosterrEditMode.LIVE
+            isLivePreviewPlaying = true
+        }
         if (cards.isNotEmpty()) {
             cards = cards.map { it.copy(style = template.cardStyle) }
         }
@@ -433,7 +592,12 @@ fun VansycPosterrScreen(
                             letterSpacing = 1.8.sp,
                         )
                         Text(
-                            text = if (originalPhoto == null) "Depth Music Studio" else "3-Layer Editor",
+                            text =
+                                when {
+                                    originalPhoto == null -> "Depth Music Studio"
+                                    liveConfig.enabled -> "Live Motion Studio"
+                                    else -> "3-Layer Editor"
+                                },
                             style = MaterialTheme.typography.titleMedium,
                             color = VansycColors.PureWhite,
                             fontWeight = FontWeight.Bold,
@@ -444,6 +608,7 @@ fun VansycPosterrScreen(
                     IconButton(
                         onClick = {
                             if (originalPhoto != null) {
+                                isAudioPreviewPlaying = false
                                 originalPhoto = null
                                 foregroundCutout = null
                                 alphaMask = null
@@ -642,6 +807,44 @@ fun VansycPosterrScreen(
                                 )
                             }
 
+                            // Floating LIVE indicator + play/pause preview pill
+                            if (liveConfig.enabled) {
+                                Row(
+                                    modifier =
+                                        Modifier
+                                            .align(Alignment.TopStart)
+                                            .padding(12.dp)
+                                            .vansycRoleGlass(VansycGlassRole.DOCK, CircleShape)
+                                            .clip(CircleShape)
+                                            .clickable { isLivePreviewPlaying = !isLivePreviewPlaying }
+                                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                                            .testTag("posterr_live_play_pause"),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Box(
+                                        modifier =
+                                            Modifier
+                                                .size(8.dp)
+                                                .clip(CircleShape)
+                                                .background(if (isLivePreviewPlaying) softAccent else VansycColors.SilverMist),
+                                    )
+                                    Text(
+                                        text = if (isLivePreviewPlaying) "LIVE • ${liveConfig.durationSec}s" else "LIVE PAUSED",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = VansycColors.PureWhite,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 0.8.sp,
+                                    )
+                                    Icon(
+                                        imageVector = if (isLivePreviewPlaying) MetrolistIcons.Rounded.Pause else MetrolistIcons.Rounded.PlayArrow,
+                                        contentDescription = if (isLivePreviewPlaying) "Pause live preview" else "Play live preview",
+                                        tint = softAccent,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                }
+                            }
+
                             // Helpful prompt badge if no music card added yet
                             if (cards.isEmpty()) {
                                 Box(
@@ -703,54 +906,73 @@ fun VansycPosterrScreen(
                         Button(
                             enabled = !isExporting,
                             onClick = {
-                                scope.launch {
-                                    isExporting = true
-                                    runCatching {
-                                        val finalBmp =
-                                            withContext(Dispatchers.Default) {
-                                                PosterrCompositor.renderComposite(
-                                                    originalPhoto = activePhoto,
-                                                    foregroundCutout = foregroundCutout,
-                                                    cards = cards,
-                                                    tuning = tuning.copy(showMaskOverlay = false),
-                                                    textOverlays = textOverlays,
-                                                )
-                                            }
-                                        PosterrCompositor.saveToGallery(context, finalBmp)
-                                        val label = cards.firstOrNull()?.title ?: "Depth Poster"
-                                        PosterrProjectStore.archivePoster(context, finalBmp, label)
-                                        recentReloadTick++
-                                        Toast.makeText(context, savedMessage, Toast.LENGTH_SHORT).show()
+                                if (liveConfig.enabled) {
+                                    isAudioPreviewPlaying = false
+                                    showLiveExportSheet = true
+                                } else {
+                                    scope.launch {
+                                        isExporting = true
+                                        runCatching {
+                                            val finalBmp =
+                                                withContext(Dispatchers.Default) {
+                                                    PosterrCompositor.renderComposite(
+                                                        originalPhoto = activePhoto,
+                                                        foregroundCutout = foregroundCutout,
+                                                        cards = cards,
+                                                        tuning = tuning.copy(showMaskOverlay = false),
+                                                        textOverlays = textOverlays,
+                                                    )
+                                                }
+                                            PosterrCompositor.saveToGallery(context, finalBmp)
+                                            val label = cards.firstOrNull()?.title ?: "Depth Poster"
+                                            PosterrProjectStore.archivePoster(context, finalBmp, label)
+                                            recentReloadTick++
+                                            Toast.makeText(context, savedMessage, Toast.LENGTH_SHORT).show()
+                                        }
+                                        isExporting = false
                                     }
-                                    isExporting = false
                                 }
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = VansycColors.DeepGraphite),
                             shape = RoundedCornerShape(16.dp),
                             modifier = Modifier.defaultMinSize(minHeight = 46.dp).testTag("posterr_export_save"),
                         ) {
-                            Text(if (isExporting) "..." else "Save", color = VansycColors.PureWhite, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                text =
+                                    when {
+                                        isExporting -> "..."
+                                        liveConfig.enabled -> "Live"
+                                        else -> "Save"
+                                    },
+                                color = VansycColors.PureWhite,
+                                fontWeight = FontWeight.SemiBold,
+                            )
                         }
 
                         IconButton(
                             enabled = !isExporting,
                             onClick = {
-                                scope.launch {
-                                    isExporting = true
-                                    runCatching {
-                                        val finalBmp =
-                                            withContext(Dispatchers.Default) {
-                                                PosterrCompositor.renderComposite(
-                                                    originalPhoto = activePhoto,
-                                                    foregroundCutout = foregroundCutout,
-                                                    cards = cards,
-                                                    tuning = tuning.copy(showMaskOverlay = false),
-                                                    textOverlays = textOverlays,
-                                                )
-                                            }
-                                        PosterrCompositor.sharePoster(context, finalBmp)
+                                if (liveConfig.enabled) {
+                                    isAudioPreviewPlaying = false
+                                    showLiveExportSheet = true
+                                } else {
+                                    scope.launch {
+                                        isExporting = true
+                                        runCatching {
+                                            val finalBmp =
+                                                withContext(Dispatchers.Default) {
+                                                    PosterrCompositor.renderComposite(
+                                                        originalPhoto = activePhoto,
+                                                        foregroundCutout = foregroundCutout,
+                                                        cards = cards,
+                                                        tuning = tuning.copy(showMaskOverlay = false),
+                                                        textOverlays = textOverlays,
+                                                    )
+                                                }
+                                            PosterrCompositor.sharePoster(context, finalBmp)
+                                        }
+                                        isExporting = false
                                     }
-                                    isExporting = false
                                 }
                             },
                             modifier =
@@ -1211,6 +1433,52 @@ fun VansycPosterrScreen(
                                             onValueChange = { tuning = tuning.copy(vignetteStrength = it) },
                                         )
                                     }
+
+                                    PosterrEditMode.LIVE -> {
+                                        PosterrLiveInspectorPanel(
+                                            liveConfig = liveConfig,
+                                            accent = accent,
+                                            softAccent = softAccent,
+                                            isAudioPreviewPlaying = isAudioPreviewPlaying,
+                                            canImportPlayingLyrics = playingLyricLines.isNotEmpty(),
+                                            onUpdateLiveConfig = { updated ->
+                                                if (!updated.enabled) isAudioPreviewPlaying = false
+                                                liveConfig = updated
+                                            },
+                                            onPickAudio = { audioPicker.launch("audio/*") },
+                                            onClearAudio = {
+                                                isAudioPreviewPlaying = false
+                                                liveConfig =
+                                                    liveConfig.copy(
+                                                        audioUri = null,
+                                                        audioLabel = "",
+                                                        audioDurationMs = 0L,
+                                                        audioStartMs = 0L,
+                                                    )
+                                            },
+                                            onToggleAudioPreview = {
+                                                isAudioPreviewPlaying = !isAudioPreviewPlaying
+                                            },
+                                            onImportPlayingLyrics = {
+                                                if (playingLyricLines.isNotEmpty()) {
+                                                    liveConfig =
+                                                        liveConfig.copy(
+                                                            enabled = true,
+                                                            lyricConfig =
+                                                                liveConfig.lyricConfig.copy(
+                                                                    enabled = true,
+                                                                    lines = playingLyricLines,
+                                                                ),
+                                                        )
+                                                    Toast.makeText(
+                                                        context,
+                                                        "Loaded ${playingLyricLines.size} lyric lines from current track",
+                                                        Toast.LENGTH_SHORT,
+                                                    ).show()
+                                                }
+                                            },
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1248,6 +1516,21 @@ fun VansycPosterrScreen(
                         updateCardsWithHistory(cards + freshCard)
                         selectedCardIndex = cards.lastIndex.coerceAtLeast(0)
                     }
+                    // Auto-attach local device audio clip if this track came from local storage
+                    val localUri = track.contentUri
+                    if (localUri != null && liveConfig.audioUri == null) {
+                        val durMs =
+                            withContext(Dispatchers.IO) {
+                                PosterrLiveEncoder.probeAudioDurationMs(context, localUri)
+                            }
+                        liveConfig =
+                            liveConfig.copy(
+                                audioUri = localUri,
+                                audioLabel = track.title,
+                                audioDurationMs = durMs,
+                                audioStartMs = 0L,
+                            )
+                    }
                     replacingCardIndex = null
                     showMusicPicker = false
                 }
@@ -1255,6 +1538,204 @@ fun VansycPosterrScreen(
             onDismiss = {
                 replacingCardIndex = null
                 showMusicPicker = false
+            },
+        )
+    }
+
+    // Live Poster Export Sheet (Live Photo .jpg Motion Photo, Story Clip .mp4, Static .png)
+    val exportPhoto = originalPhoto
+    if (showLiveExportSheet && exportPhoto != null) {
+        PosterrLiveExportSheet(
+            liveConfig = liveConfig,
+            accent = accent,
+            softAccent = softAccent,
+            isExporting = isExporting,
+            exportProgress = liveExportProgress,
+            exportStatus = liveExportStatus,
+            onDismiss = { showLiveExportSheet = false },
+            onSaveLivePhoto = {
+                scope.launch {
+                    isExporting = true
+                    liveExportProgress = 0.05f
+                    liveExportStatus = "Rendering Motion Photo (.jpg)..."
+                    runCatching {
+                        val result =
+                            PosterrLiveEncoder.exportLivePhotoToGallery(
+                                context = context,
+                                originalPhoto = exportPhoto,
+                                foregroundCutout = foregroundCutout,
+                                cards = cards,
+                                tuning = tuning,
+                                textOverlays = textOverlays,
+                                liveConfig = liveConfig,
+                                saveToGallery = true,
+                                onProgress = { p -> liveExportProgress = p },
+                            )
+                        recentReloadTick++
+                        val msg =
+                            if (result.audioIncluded) {
+                                "Live Photo saved to Gallery (with audio)"
+                            } else {
+                                "Live Photo saved to Gallery (Pictures/VANSYC)"
+                            }
+                        Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                        showLiveExportSheet = false
+                    }.onFailure { err ->
+                        Toast.makeText(
+                            context,
+                            "Live Photo export failed: ${err.localizedMessage ?: "codec error"}",
+                            Toast.LENGTH_LONG,
+                        ).show()
+                    }
+                    isExporting = false
+                    liveExportProgress = 0f
+                    liveExportStatus = ""
+                }
+            },
+            onShareLivePhoto = {
+                scope.launch {
+                    isExporting = true
+                    liveExportProgress = 0.05f
+                    liveExportStatus = "Packaging Live Photo (.jpg)..."
+                    runCatching {
+                        val result =
+                            PosterrLiveEncoder.exportLivePhotoToGallery(
+                                context = context,
+                                originalPhoto = exportPhoto,
+                                foregroundCutout = foregroundCutout,
+                                cards = cards,
+                                tuning = tuning,
+                                textOverlays = textOverlays,
+                                liveConfig = liveConfig,
+                                saveToGallery = false,
+                                onProgress = { p -> liveExportProgress = p },
+                            )
+                        recentReloadTick++
+                        showLiveExportSheet = false
+                        PosterrLiveEncoder.shareLiveFile(
+                            context = context,
+                            file = result.file,
+                            mimeType = "image/jpeg",
+                            title = "Share VANSYC Live Photo",
+                        )
+                    }.onFailure { err ->
+                        Toast.makeText(
+                            context,
+                            "Live Photo share failed: ${err.localizedMessage ?: "codec error"}",
+                            Toast.LENGTH_LONG,
+                        ).show()
+                    }
+                    isExporting = false
+                    liveExportProgress = 0f
+                    liveExportStatus = ""
+                }
+            },
+            onSaveStoryClip = {
+                scope.launch {
+                    isExporting = true
+                    liveExportProgress = 0.05f
+                    liveExportStatus = "Encoding Story Clip (.mp4)..."
+                    runCatching {
+                        val result =
+                            PosterrLiveEncoder.exportStoryClipToGallery(
+                                context = context,
+                                originalPhoto = exportPhoto,
+                                foregroundCutout = foregroundCutout,
+                                cards = cards,
+                                tuning = tuning,
+                                textOverlays = textOverlays,
+                                liveConfig = liveConfig,
+                                saveToGallery = true,
+                                onProgress = { p -> liveExportProgress = p },
+                            )
+                        recentReloadTick++
+                        val msg =
+                            if (result.audioIncluded) {
+                                "Story Clip saved to Movies/VANSYC (with audio)"
+                            } else {
+                                "Story Clip saved to Movies/VANSYC"
+                            }
+                        Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                        showLiveExportSheet = false
+                    }.onFailure { err ->
+                        Toast.makeText(
+                            context,
+                            "Story Clip export failed: ${err.localizedMessage ?: "codec error"}",
+                            Toast.LENGTH_LONG,
+                        ).show()
+                    }
+                    isExporting = false
+                    liveExportProgress = 0f
+                    liveExportStatus = ""
+                }
+            },
+            onShareStoryClip = {
+                scope.launch {
+                    isExporting = true
+                    liveExportProgress = 0.05f
+                    liveExportStatus = "Encoding Story Clip (.mp4)..."
+                    runCatching {
+                        val result =
+                            PosterrLiveEncoder.exportStoryClipToGallery(
+                                context = context,
+                                originalPhoto = exportPhoto,
+                                foregroundCutout = foregroundCutout,
+                                cards = cards,
+                                tuning = tuning,
+                                textOverlays = textOverlays,
+                                liveConfig = liveConfig,
+                                saveToGallery = false,
+                                onProgress = { p -> liveExportProgress = p },
+                            )
+                        recentReloadTick++
+                        showLiveExportSheet = false
+                        PosterrLiveEncoder.shareLiveFile(
+                            context = context,
+                            file = result.file,
+                            mimeType = "video/mp4",
+                            title = "Share VANSYC Live Poster Clip",
+                        )
+                    }.onFailure { err ->
+                        Toast.makeText(
+                            context,
+                            "Story Clip share failed: ${err.localizedMessage ?: "codec error"}",
+                            Toast.LENGTH_LONG,
+                        ).show()
+                    }
+                    isExporting = false
+                    liveExportProgress = 0f
+                    liveExportStatus = ""
+                }
+            },
+            onSaveStaticPng = {
+                scope.launch {
+                    isExporting = true
+                    liveExportProgress = 0.35f
+                    liveExportStatus = "Rendering high-res PNG..."
+                    runCatching {
+                        val finalBmp =
+                            withContext(Dispatchers.Default) {
+                                PosterrCompositor.renderComposite(
+                                    originalPhoto = exportPhoto,
+                                    foregroundCutout = foregroundCutout,
+                                    cards = cards,
+                                    tuning = tuning.copy(showMaskOverlay = false),
+                                    textOverlays = textOverlays,
+                                    animationTimeSec = 0f,
+                                    liveConfig = liveConfig,
+                                )
+                            }
+                        PosterrCompositor.saveToGallery(context, finalBmp)
+                        val label = cards.firstOrNull()?.title ?: "Depth Poster"
+                        PosterrProjectStore.archivePoster(context, finalBmp, label)
+                        recentReloadTick++
+                        Toast.makeText(context, savedMessage, Toast.LENGTH_SHORT).show()
+                        showLiveExportSheet = false
+                    }
+                    isExporting = false
+                    liveExportProgress = 0f
+                    liveExportStatus = ""
+                }
             },
         )
     }
