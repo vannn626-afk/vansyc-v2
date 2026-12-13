@@ -1119,7 +1119,7 @@ fun VansycPlayerScreen(
             lyrics = uiState.lyrics,
             rawLyrics = uiState.rawLyrics,
             songTitle = currentSong?.title ?: activeSong?.title ?: "Unknown",
-            artistName = currentSong?.artists?.joinToString(", ") { it.displayName } ?: artistDisplay,
+            artistName = currentSong?.artists?.joinToString(", ") { it.name } ?: artistDisplay,
             searchTitle = uiState.lyricsQueryTitle ?: currentSong?.title.orEmpty(),
             searchArtist = uiState.lyricsQueryArtist ?: currentSong?.artists?.joinToString(", ") { it.name }.orEmpty(),
             artworkUrl = currentSong?.displayThumbnail ?: artworkUrl,
