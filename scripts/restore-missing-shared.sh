@@ -7,8 +7,13 @@ set -euo pipefail
 
 UPSTREAM_REPO="https://github.com/MetrolistGroup/Metrolist.git"
 
-if [ ! -f "shared/build.gradle.kts" ]; then
-    echo ">>> Modul :shared tidak ditemukan. Mengambil upstream Metrolist yang kompatibel dengan androidApp..."
+SHARED_FILE_COUNT=0
+if [ -d "shared/src" ]; then
+    SHARED_FILE_COUNT="$(find shared/src -type f 2>/dev/null | wc -l | tr -d ' ')"
+fi
+
+if [ ! -f "shared/.vansyc-restored-complete" ] || [ ! -f "shared/build.gradle.kts" ] || [ ! -f "shared/src/commonMain/kotlin/com/metrolist/shared/db/MusicDatabase.kt" ] || [ "${SHARED_FILE_COUNT:-0}" -lt 1200 ]; then
+    echo ">>> Modul :shared tidak ditemukan atau belum lengkap (${SHARED_FILE_COUNT} file). Mengambil upstream Metrolist yang kompatibel dengan androidApp..."
     TMP_DIR="$(mktemp -d)"
     trap 'rm -rf "$TMP_DIR"' EXIT
 
@@ -169,6 +174,7 @@ PYEOF
 
     rm -rf shared
     cp -a "$TMP_DIR/upstream/shared" ./shared
+    touch shared/.vansyc-restored-complete
 
     if [ -f "$TMP_DIR/upstream/settings.gradle.kts" ]; then
         cp -f "$TMP_DIR/upstream/settings.gradle.kts" ./settings.gradle.kts
