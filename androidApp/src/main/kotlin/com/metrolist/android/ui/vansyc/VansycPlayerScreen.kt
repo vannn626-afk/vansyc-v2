@@ -119,70 +119,6 @@ private data class VansycLyricLine(
     val translation: String?,
 )
 
-private val LRC_TAG_REGEX = Regex("""\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?]""")
-private val LRC_WORD_TAG_REGEX = Regex("""<\d{1,3}:\d{2}(?:[.:]\d{1,3})?>""")
-private val LRC_METADATA_REGEX = Regex("""^\[(ar|ti|al|by|au|re|ve|length|offset):.*]$""", RegexOption.IGNORE_CASE)
-
-private fun parseSyncedLyricLines(
-    rawEditable: String,
-    translations: List<String?>,
-): List<VansycLyricLine> {
-    if (rawEditable.isBlank()) return emptyList()
-    val rawLines = rawEditable.lines().filter { it.isNotBlank() }
-    val parsed = mutableListOf<VansycLyricLine>()
-    var hasAnyTimestamp = false
-
-    rawLines.forEachIndexed { idx, raw ->
-        val trimmed = raw.trim()
-        if (trimmed.isEmpty() || LRC_METADATA_REGEX.matches(trimmed)) return@forEachIndexed
-        val matches = LRC_TAG_REGEX.findAll(trimmed).toList()
-        if (matches.isNotEmpty() && matches.first().range.first == 0) {
-            val cleanedText =
-                LRC_TAG_REGEX
-                    .replace(trimmed, "")
-                    .let { LRC_WORD_TAG_REGEX.replace(it, "") }
-                    .replace(Regex("""\s{2,}"""), " ")
-                    .trim()
-            if (cleanedText.isBlank()) return@forEachIndexed
-            val translation = translations.getOrNull(idx)?.takeIf { it.isNotBlank() }
-            hasAnyTimestamp = true
-            matches.forEach { match ->
-                val mins = match.groupValues[1].toLongOrNull() ?: 0L
-                val secs = match.groupValues[2].toLongOrNull() ?: 0L
-                val fracStr = match.groupValues[3]
-                val fracMs =
-                    when (fracStr.length) {
-                        1 -> (fracStr.toLongOrNull() ?: 0L) * 100L
-                        2 -> (fracStr.toLongOrNull() ?: 0L) * 10L
-                        3 -> fracStr.toLongOrNull() ?: 0L
-                        else -> 0L
-                    }
-                parsed +=
-                    VansycLyricLine(
-                        timeMs = mins * 60_000L + secs * 1000L + fracMs,
-                        text = cleanedText,
-                        translation = translation,
-                    )
-            }
-        } else {
-            val cleanedText =
-                LRC_WORD_TAG_REGEX
-                    .replace(trimmed, "")
-                    .replace(Regex("""\s{2,}"""), " ")
-                    .trim()
-            if (cleanedText.isNotBlank()) {
-                parsed +=
-                    VansycLyricLine(
-                        timeMs = null,
-                        text = cleanedText,
-                        translation = translations.getOrNull(idx)?.takeIf { it.isNotBlank() },
-                    )
-            }
-        }
-    }
-    return if (hasAnyTimestamp) parsed.sortedBy { it.timeMs ?: Long.MAX_VALUE } else parsed
-}
-
 private fun formatPlayerTime(ms: Long): String {
     val safeSec = (ms.coerceAtLeast(0L) / 1000L)
     val mins = safeSec / 60L
@@ -299,12 +235,25 @@ fun VansycPlayerScreen(
 
     val parsedLyrics by remember(uiState.rawLyrics, uiState.lyrics) {
         derivedStateOf {
-            val editable =
-                LyricsUtils
-                    .lyricsForEditing(uiState.rawLyrics, uiState.lyrics)
-                    .ifBlank { LyricsUtils.toPlainText(uiState.lyrics) }
-            val translations = uiState.lyrics.map { it.translatedText }
-            parseSyncedLyricLines(editable, translations)
+            val entries =
+                if (uiState.lyrics.isNotEmpty()) {
+                    uiState.lyrics
+                } else {
+                    LyricsUtils.parseLyrics(uiState.rawLyrics.orEmpty())
+                }
+            val isSynced = LyricsUtils.hasPlaybackTiming(entries)
+            entries.mapNotNull { entry ->
+                val cleaned = entry.text.trim()
+                if (cleaned.isBlank()) {
+                    null
+                } else {
+                    VansycLyricLine(
+                        timeMs = if (isSynced) entry.time else null,
+                        text = cleaned,
+                        translation = entry.translatedText?.takeIf { it.isNotBlank() },
+                    )
+                }
+            }
         }
     }
 

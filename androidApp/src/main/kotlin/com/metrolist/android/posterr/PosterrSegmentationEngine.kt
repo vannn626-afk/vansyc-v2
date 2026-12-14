@@ -19,6 +19,7 @@ import android.net.Uri
 import androidx.exifinterface.media.ExifInterface
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmentation
+import com.google.mlkit.vision.segmentation.subject.SubjectSegmenter
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
@@ -36,13 +37,20 @@ data class PosterrSegmentationResult(
 class PosterrSegmentationEngine(
     private val context: Context,
 ) {
-    private val segmenter =
-        SubjectSegmentation.getClient(
-            SubjectSegmenterOptions
-                .Builder()
-                .enableForegroundConfidenceMask()
-                .build(),
-        )
+    @Volatile
+    private var segmenter: SubjectSegmenter? = null
+
+    private fun obtainSegmenter(): SubjectSegmenter? {
+        segmenter?.let { return it }
+        return runCatching {
+            SubjectSegmentation.getClient(
+                SubjectSegmenterOptions
+                    .Builder()
+                    .enableForegroundConfidenceMask()
+                    .build(),
+            )
+        }.getOrNull()?.also { segmenter = it }
+    }
 
     suspend fun decodeOrientedBitmap(
         uri: Uri,
@@ -90,8 +98,17 @@ class PosterrSegmentationEngine(
             val inputImage = InputImage.fromBitmap(original, 0)
             onProgress(0.35f)
 
+            val client =
+                obtainSegmenter()
+                    ?: return@withContext PosterrSegmentationResult(
+                        originalPhoto = original,
+                        alphaMask = maskBitmap,
+                        confidenceValues = null,
+                        subjectDetected = false,
+                    )
+
             val result =
-                runCatching { segmenter.process(inputImage).await() }
+                runCatching { client.process(inputImage).await() }
                     .getOrNull()
                     ?: return@withContext PosterrSegmentationResult(
                         originalPhoto = original,
@@ -227,7 +244,10 @@ class PosterrSegmentationEngine(
         return cutout
     }
 
-    fun close() = segmenter.close()
+    fun close() {
+        runCatching { segmenter?.close() }
+        segmenter = null
+    }
 
     private fun smoothstep(
         edge0: Float,

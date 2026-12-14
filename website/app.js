@@ -1,51 +1,56 @@
 /*
- * VANSYC Website Interactive Controller
- * - Studio theme toggle (Swiss Paper / VANSYC Obsidian)
- * - Live interactive phone instrument (Liquid Glass Player / Posterr Live / Vansyc Island)
- * - Posterr Live Motion simulator (Soft Float / Orbit Drift / Vinyl Breeze + Lyric Player)
- * - Real GitHub Releases API check for automatic direct APK download binding
+ * VANSYC Optical Liquid Glass Website Controller
+ * - Theme toggle (Frost White <-> Obsidian Glass)
+ * - Interactive Glass Phone Preview (Player / Posterr Live / Vansyc Island)
+ * - Live Posterr Motion Studio simulator (Soft Float / Orbit Drift / Vinyl Breeze)
+ * - Automatic GitHub Releases APK resolver (with optional direct APK override)
  */
 
 (() => {
-  const REPO = "vannn626-afk/vansyc-v2";
-  const RELEASES_URL = `https://github.com/${REPO}/releases`;
-  const ACTIONS_URL = `https://github.com/${REPO}/actions/workflows/build-vansyc-apk.yml`;
+  // Ubah RELEASE_REPO jika kamu menaruh APK di repo publik khusus rilis
+  // (contoh: "vannn626-afk/vansyc-releases"), atau isi DIRECT_APK_URL jika memakai link langsung.
+  const RELEASE_REPO = "vannn626-afk/vansyc-v2";
+  const DIRECT_APK_URL = "";
+  const RELEASES_URL = `https://github.com/${RELEASE_REPO}/releases`;
 
   // -------------------------------------------------------
-  // 1. Studio Theme Toggle (Swiss Paper <-> VANSYC Obsidian)
+  // 1. Theme Switch (Frost White <-> Obsidian Glass)
   // -------------------------------------------------------
   const root = document.documentElement;
   const themeBtn = document.getElementById("themeToggle");
   const themeLabel = document.getElementById("themeLabel");
+  const themeColorMeta = document.querySelector('meta[name="theme-color"]');
 
   function applyTheme(theme) {
     if (theme === "obsidian") {
       root.setAttribute("data-theme", "obsidian");
-      if (themeLabel) themeLabel.textContent = "OBSIDIAN";
+      if (themeLabel) themeLabel.textContent = "Gelap";
+      if (themeColorMeta) themeColorMeta.setAttribute("content", "#060911");
     } else {
       root.removeAttribute("data-theme");
-      if (themeLabel) themeLabel.textContent = "PAPER";
+      if (themeLabel) themeLabel.textContent = "Terang";
+      if (themeColorMeta) themeColorMeta.setAttribute("content", "#F4F7FC");
     }
     try {
-      localStorage.setItem("vansyc_web_theme", theme);
+      localStorage.setItem("vansyc_glass_theme", theme);
     } catch (_) {}
   }
 
-  let savedTheme = "paper";
+  let savedTheme = "light";
   try {
-    savedTheme = localStorage.getItem("vansyc_web_theme") || "paper";
+    savedTheme = localStorage.getItem("vansyc_glass_theme") || "light";
   } catch (_) {}
   applyTheme(savedTheme);
 
   if (themeBtn) {
     themeBtn.addEventListener("click", () => {
-      const next = root.getAttribute("data-theme") === "obsidian" ? "paper" : "obsidian";
+      const next = root.getAttribute("data-theme") === "obsidian" ? "light" : "obsidian";
       applyTheme(next);
     });
   }
 
   // -------------------------------------------------------
-  // 2. Hero Interactive Phone Instrument
+  // 2. Hero Interactive Phone Preview
   // -------------------------------------------------------
   const phoneFrame = document.getElementById("heroPhoneFrame");
   const stageTabs = document.querySelectorAll("[data-stage-view]");
@@ -53,9 +58,9 @@
   const stageCaption = document.getElementById("stageCaption");
 
   const captions = {
-    player: "01 / Optical Liquid Glass Player + Vinyl Spin + Synced Lyrics",
-    posterr: "02 / Posterr 3.0 — On-Device 3-Layer Depth + Motion Photo",
-    island: "03 / Universal Vansyc Island — Native WindowManager (<2MB RAM)",
+    player: "Optical Liquid Glass Player dengan Vinyl Spin & Lirik Sinkron",
+    posterr: "Posterr 3.0 — Segmentasi 3 Lapis & Ekspor Motion Photo (.jpg)",
+    island: "Universal Vansyc Island — WindowManager Overlay (<2 MB RAM)",
   };
 
   function setStageView(viewKey) {
@@ -100,7 +105,7 @@
       isPlaying = !isPlaying;
       vinylDisc.classList.toggle("paused", !isPlaying);
       playToggleBtn.textContent = isPlaying ? "II" : "▶";
-      playToggleBtn.setAttribute("aria-label", isPlaying ? "Pause demo" : "Play demo");
+      playToggleBtn.setAttribute("aria-label", isPlaying ? "Jeda pratinjau" : "Putar pratinjau");
     });
   }
 
@@ -139,14 +144,18 @@
   document.querySelectorAll("[data-motion-preset]").forEach((btn) => {
     btn.addEventListener("click", () => {
       motionPreset = btn.getAttribute("data-motion-preset");
-      document.querySelectorAll("[data-motion-preset]").forEach((b) => b.classList.toggle("active", b === btn));
+      document
+        .querySelectorAll("[data-motion-preset]")
+        .forEach((b) => b.classList.toggle("active", b === btn));
     });
   });
 
   document.querySelectorAll("[data-clip-sec]").forEach((btn) => {
     btn.addEventListener("click", () => {
       clipDuration = Number(btn.getAttribute("data-clip-sec")) || 8;
-      document.querySelectorAll("[data-clip-sec]").forEach((b) => b.classList.toggle("active", b === btn));
+      document
+        .querySelectorAll("[data-clip-sec]")
+        .forEach((b) => b.classList.toggle("active", b === btn));
       if (labBadge) labBadge.textContent = `LIVE • ${clipDuration}S`;
     });
   });
@@ -156,7 +165,7 @@
     labLyricToggle.addEventListener("click", () => {
       lyricEnabled = !lyricEnabled;
       labLyricToggle.classList.toggle("active", lyricEnabled);
-      labLyricToggle.textContent = lyricEnabled ? "LYRIC PLAYER: ON" : "LYRIC PLAYER: OFF";
+      labLyricToggle.textContent = lyricEnabled ? "Lyric Player: Aktif" : "Lyric Player: Nonaktif";
       labLyricWidget.classList.toggle("hidden", !lyricEnabled);
     });
   }
@@ -176,24 +185,24 @@
       let tiltY = 0;
       if (motionPreset === "float") {
         tx = Math.cos(angle * 0.5) * 4;
-        ty = Math.sin(angle) * 10;
-        rot = Math.sin(angle + 0.5) * 2.1;
-        tiltX = Math.sin(angle * 0.5) * 4;
-        tiltY = Math.cos(angle) * 6;
+        ty = Math.sin(angle) * 9;
+        rot = Math.sin(angle + 0.5) * 2;
+        tiltX = Math.sin(angle * 0.5) * 3.5;
+        tiltY = Math.cos(angle) * 5.5;
       } else if (motionPreset === "orbit") {
-        tx = Math.sin(angle) * 10;
-        ty = Math.sin(angle * 2) * 8;
-        rot = Math.cos(angle) * 3.2;
-        tiltX = Math.sin(angle) * 7;
-        tiltY = Math.cos(angle) * 10;
+        tx = Math.sin(angle) * 9;
+        ty = Math.sin(angle * 2) * 7.5;
+        rot = Math.cos(angle) * 3;
+        tiltX = Math.sin(angle) * 6.5;
+        tiltY = Math.cos(angle) * 9;
       } else {
         tx = Math.sin(angle * 0.5) * 3;
-        ty = Math.sin(angle) * 7;
+        ty = Math.sin(angle) * 6.5;
         rot = Math.sin(angle) * 1.4;
-        tiltX = Math.cos(angle) * 3;
-        tiltY = Math.sin(angle) * 5;
+        tiltX = Math.cos(angle) * 2.5;
+        tiltY = Math.sin(angle) * 4.5;
       }
-      labCard.style.transform = `perspective(720px) translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0) rotateZ(${rot.toFixed(2)}deg) rotateX(${tiltX.toFixed(2)}deg) rotateY(${tiltY.toFixed(2)}deg)`;
+      labCard.style.transform = `perspective(760px) translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0) rotateZ(${rot.toFixed(2)}deg) rotateX(${tiltX.toFixed(2)}deg) rotateY(${tiltY.toFixed(2)}deg)`;
     }
 
     if (labProgress) {
@@ -210,30 +219,50 @@
   requestAnimationFrame(animateLab);
 
   // -------------------------------------------------------
-  // 4. Live GitHub Release APK Lookup (Real Data, No Mock)
+  // 4. Live GitHub Release APK Binding
   // -------------------------------------------------------
   const releaseVersionEl = document.getElementById("releaseVersion");
+  const heroVersionTagEl = document.getElementById("heroVersionTag");
   const releaseMetaEl = document.getElementById("releaseMeta");
+  const downloadBtnLabel = document.getElementById("downloadBtnLabel");
   const primaryDownloadLinks = document.querySelectorAll("[data-apk-download]");
+  const actionsLink = document.getElementById("actionsBuildLink");
+
+  if (actionsLink) {
+    actionsLink.setAttribute("href", RELEASES_URL);
+  }
 
   async function hydrateLatestRelease() {
+    if (DIRECT_APK_URL) {
+      primaryDownloadLinks.forEach((link) => link.setAttribute("href", DIRECT_APK_URL));
+      if (downloadBtnLabel) downloadBtnLabel.textContent = "Download VANSYC APK Langsung";
+      return;
+    }
+
     try {
-      const resp = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
+      const resp = await fetch(`https://api.github.com/repos/${RELEASE_REPO}/releases/latest`, {
         headers: { Accept: "application/vnd.github+json" },
       });
-      if (!resp.ok) throw new Error("No published release yet");
+      if (!resp.ok) throw new Error("No public release available yet");
       const data = await resp.json();
       const apkAsset = Array.isArray(data.assets)
-        ? data.assets.find((a) => typeof a.name === "string" && a.name.toLowerCase().endsWith(".apk"))
+        ? data.assets.find(
+            (a) => typeof a.name === "string" && a.name.toLowerCase().endsWith(".apk"),
+          )
         : null;
 
-      if (data.tag_name && releaseVersionEl) {
-        releaseVersionEl.textContent = data.tag_name;
+      if (data.tag_name) {
+        if (releaseVersionEl) releaseVersionEl.textContent = data.tag_name;
+        if (heroVersionTagEl) heroVersionTagEl.textContent = data.tag_name;
       }
+
       if (apkAsset && apkAsset.browser_download_url) {
         const sizeMb = apkAsset.size ? `${(apkAsset.size / (1024 * 1024)).toFixed(1)} MB` : "APK";
         if (releaseMetaEl) {
-          releaseMetaEl.textContent = `${apkAsset.name} • ${sizeMb} • Direct GitHub Release`;
+          releaseMetaEl.textContent = `${apkAsset.name} • ${sizeMb} • Unduhan Langsung`;
+        }
+        if (downloadBtnLabel) {
+          downloadBtnLabel.textContent = `Download ${apkAsset.name} (${sizeMb})`;
         }
         primaryDownloadLinks.forEach((link) => {
           link.setAttribute("href", apkAsset.browser_download_url);
@@ -242,9 +271,8 @@
         primaryDownloadLinks.forEach((link) => link.setAttribute("href", data.html_url));
       }
     } catch (_) {
-      // Graceful real fallback to GitHub Releases & Actions APK artifacts
       if (releaseMetaEl) {
-        releaseMetaEl.textContent = "v14.0.1 • Android 7.0 – 16+ (API 24–37) • GitHub Releases / Actions";
+        releaseMetaEl.textContent = "v14.0.1 • Android 7.0 – 16+ • Gratis & Open Source";
       }
       primaryDownloadLinks.forEach((link) => {
         if (!link.getAttribute("href") || link.getAttribute("href") === "#download") {
@@ -255,11 +283,8 @@
   }
   hydrateLatestRelease();
 
-  const actionsLink = document.getElementById("actionsBuildLink");
-  if (actionsLink) actionsLink.setAttribute("href", ACTIONS_URL);
-
   // -------------------------------------------------------
-  // 5. Subtle Swiss Scroll Reveal
+  // 5. Calm Scroll Reveal
   // -------------------------------------------------------
   const revealEls = document.querySelectorAll(".reveal");
   if ("IntersectionObserver" in window) {
@@ -272,7 +297,7 @@
           }
         });
       },
-      { threshold: 0.12 },
+      { threshold: 0.1 },
     );
     revealEls.forEach((el) => io.observe(el));
   } else {

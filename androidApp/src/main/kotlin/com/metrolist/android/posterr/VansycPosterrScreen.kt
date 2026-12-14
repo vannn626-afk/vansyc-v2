@@ -227,13 +227,14 @@ fun VansycPosterrScreen(
 
     val playingLyricLines =
         remember(playerUiState.lyrics, playerUiState.rawLyrics) {
-            val raw =
-                LyricsUtils
-                    .toPlainText(playerUiState.lyrics)
-                    .ifBlank { playerUiState.rawLyrics.orEmpty() }
-            raw
-                .lines()
-                .map { line -> line.replace(Regex("\\[\\d{1,2}:\\d{2}(?:\\.\\d{1,3})?\\]"), "").trim() }
+            val entries =
+                if (playerUiState.lyrics.isNotEmpty()) {
+                    playerUiState.lyrics
+                } else {
+                    LyricsUtils.parseLyrics(playerUiState.rawLyrics.orEmpty())
+                }
+            entries
+                .map { it.text.trim() }
                 .filter { it.isNotBlank() }
                 .take(10)
         }

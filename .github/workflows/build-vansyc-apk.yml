@@ -10,12 +10,22 @@ on:
           - debug
           - release-auto-sign
         default: debug
+      publish_release:
+        description: Publikasikan otomatis ke GitHub Releases (agar bisa langsung diunduh dari web)
+        type: boolean
+        default: false
+      release_tag:
+        description: Tag versi GitHub Release (contoh v14.0.1)
+        type: string
+        default: v14.0.1
 
 jobs:
   build-apk:
     name: Build VANSYC APK
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    permissions:
+      contents: write
 
     steps:
       - name: Ambil source code
@@ -97,3 +107,21 @@ jobs:
           path: hasil-apk/*.apk
           if-no-files-found: error
           retention-days: 7
+
+      - name: Publikasikan APK ke GitHub Releases
+        if: inputs.publish_release == true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          if [ -z "$RELEASE_TAG" ]; then
+            echo "release_tag tidak boleh kosong."
+            exit 1
+          fi
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" hasil-apk/*.apk --clobber
+          else
+            gh release create "$RELEASE_TAG" hasil-apk/*.apk \
+              --title "VANSYC $RELEASE_TAG" \
+              --notes "Rilis resmi VANSYC $RELEASE_TAG untuk Android (API 24–37) oleh Fanndii / Leovan Studio."
+          fi
